@@ -1,7 +1,7 @@
 """Build the demo as plain files that any web host can serve.
 
 The visitor's browser runs this same Python code (through Pyodide), so there is no server and
-nothing they do leaves their computer. Rulings are kept until they close the tab.
+nothing they do leaves their computer. Notes and rulings are kept until they close the tab.
 """
 from __future__ import annotations
 

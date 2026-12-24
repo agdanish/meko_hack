@@ -18,20 +18,41 @@ function step(list, s) {
   if (s.had_read.length) add(row, "p", `Had already read ${many(s.had_read.length, "earlier claim", "earlier claims")}.`, "why");
 }
 
+// The forms stay put while the record above them is redrawn, so an answer isn't wiped by its own effect.
+let record = null, forgetOrder;
+async function actions(parent) {
+  const choices = await api("api/choices");
+  add(parent, "h2", "Add a note").id = "note";
+  noteForm(parent, choices, { patient, topic }, () => show(load));
+  add(parent, "h2", "Check a drug order").id = "order";
+  forgetOrder = orderForm(parent, choices, { patient, topic });
+}
+
 async function load() {
   const found = await api(`api/why?${new URLSearchParams({ patient, topic })}`);
-  main.replaceChildren();
-  add(main, "h2", patient);
-  label(add(main, "p"), found.status, false, topic);
-  add(main, "p", `${many(found.voices, "agent has", "agents have")} called it probable or certain. ${many(found.sources, "original piece of evidence supports", "original pieces of evidence support")} it.`);
-  if (found.raised && found.status === "unknown") add(main, "p", "It has been written down with no evidence behind it. That doesn’t mean it is wrong.");
-  if (found.waiting) link(add(main, "p"), "A decision is waiting", "review.html");
-  link(add(main, "p"), "Read this in plain words", page("patient", patient, topic));
-  add(main, "h2", "How it got here");
-  const list = add(main, "ol", "", "steps");
+  if (!record) {
+    main.replaceChildren();
+    record = add(main, "div");
+    await actions(add(main, "div"));
+  }
+  record.replaceChildren();
+  forgetOrder();        // it was checked against the record as it was before
+  add(record, "h2", patient);
+  label(add(record, "p"), found.status, false, topic);
+  add(record, "p", `${many(found.voices, "agent has", "agents have")} called it probable or certain. ${many(found.sources, "original piece of evidence supports", "original pieces of evidence support")} it.`);
+  if (found.raised && found.status === "unknown") {
+    add(record, "p", found.bare ? "It has been written down with no evidence behind it. That doesn’t mean it is wrong." : "A document is on file, but no agent has drawn a conclusion from it.");
+  }
+  if (found.waiting) link(add(record, "p"), "A decision is waiting", "review.html");
+  const more = add(record, "p", "", "links");
+  link(more, "Read this in plain words", page("patient", patient, topic));
+  link(more, "Add a note", "#note");
+  link(more, "Check a drug order", "#order");
+  add(record, "h2", "How it got here");
+  const list = add(record, "ol", "", "steps");
   found.steps.forEach((s) => step(list, s));
-  add(main, "h2", "What is on file");
-  const files = add(main, "ul", "", "evidence");
+  add(record, "h2", "What is on file");
+  const files = add(record, "ul", "", "evidence");
   found.evidence.forEach((e) => {
     const row = add(files, "li");
     add(row, "b", e.title);
@@ -39,7 +60,7 @@ async function load() {
     add(row, "q", words(e.text));
     add(row, "span", e.refutes ? "Can rule it out, once a clinician agrees" : e.supports === "unknown" ? "Supports nothing by itself" : `Supports ${WORDS[e.supports]} at most`);
   });
-  const save = add(add(main, "p"), "button", "Download as FHIR", "plain");
+  const save = add(add(record, "p"), "button", "Download as FHIR", "plain");
   save.onclick = async () => {
     save.disabled = true;
     try {
@@ -56,9 +77,9 @@ async function load() {
     save.disabled = false;
   };
   if (!found.waiting && ["ruled_out", "confirmed"].includes(found.status)) {
-    add(main, "h2", "Change the ruling");
-    decide(main, found, found.clinicians, found.evidence.map((e) => e.id), load);
+    add(record, "h2", "Change the ruling");
+    decide(record, found, found.clinicians, found.evidence.map((e) => e.id), () => show(load));
   }
 }
 
-load().catch((problem) => { main.replaceChildren(); add(main, "p", `This page didn’t load. ${problem.message}`); });
+keepShowing(load, "This page didn’t load.");

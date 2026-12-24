@@ -26,7 +26,14 @@ const words = (text) => text.split("\n\n").slice(1).join("\n\n").trim();
 const page = (name, patient, topic) => `${name}.html?${new URLSearchParams({ patient, topic })}`;
 const link = (parent, text, href) => { add(parent, "a", text).href = href; };
 
+let sending = 0;
 async function api(path, body) {
+  if (!body) return ask(path);
+  sending += 1;
+  try { return await ask(path, body); } finally { sending -= 1; }
+}
+
+async function ask(path, body) {
   if (window.hearsayInPage) return window.hearsayInPage(path, body);      // the demo with no server
   const reply = await fetch(path, body && {
     method: "POST", headers: { "Content-Type": "application/json", "X-Hearsay": "1" }, body: JSON.stringify(body),
@@ -34,6 +41,41 @@ async function api(path, body) {
   const answer = await reply.json().catch(() => ({}));
   if (!reply.ok) throw new Error(typeof answer.detail === "string" ? answer.detail : `The server answered ${reply.status}.`);
   return answer;
+}
+
+// Agents can write while a page is open. The page says so and the reader chooses when to redraw it,
+// so that nothing moves under a clinician who is about to click.
+let shown = null;
+const bar = document.createElement("p");
+bar.className = "changed-bar";
+bar.setAttribute("role", "status");
+document.body.append(bar);
+
+async function show(load) {
+  const { version } = await api("api/changes");
+  await load();
+  shown = version;
+  bar.replaceChildren();
+}
+
+function keepShowing(load, failed) {
+  const main = document.getElementById("main");
+  show(load).catch((problem) => { main.replaceChildren(); add(main, "p", `${failed} ${problem.message}`); });
+  if (window.hearsayInPage) return;         // nobody else writes to a demo inside one page
+  setInterval(async () => {
+    if (document.hidden || sending || shown === null) return;
+    let text = "";
+    try {
+      const { version } = await api("api/changes");
+      if (version !== shown && !sending) text = "The record has changed since you opened this page. ";
+    } catch { text = "The server has stopped answering. "; }
+    if (bar.dataset.text === text && bar.childNodes.length) return;
+    bar.dataset.text = text;
+    bar.replaceChildren(...(text ? [text] : []));
+    if (text) {
+      add(bar, "button", "Show the latest", "plain").onclick = () => show(load).catch((problem) => { bar.textContent = `That didn’t load. ${problem.message}`; });
+    }
+  }, 3000);
 }
 
 // The three decisions a clinician can make. `read` is what was on the screen when they made it.

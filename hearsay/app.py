@@ -10,9 +10,10 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from .desk import Desk
+from .desk import CHANGES, Desk
 from .gateway import Gateway
 from .plugin import make_plugin
+from .reader import read as read_words
 
 
 class NewRuling(BaseModel):
@@ -23,8 +24,27 @@ class NewRuling(BaseModel):
     read: list[str]         # the evidence that was on the screen
 
 
-def make_app(gateway: Gateway | None = None) -> FastAPI:
-    desk = Desk(gateway)
+class NewNote(BaseModel):
+    agent: str
+    patient: str
+    topic: str
+    kind: str
+    form: str = ""
+    title: str
+    author: str
+    written_on: str
+    text: str
+
+
+class NewOrder(BaseModel):
+    patient: str
+    topic: str
+    drug: str
+    emergency: bool = False
+
+
+def make_app(gateway: Gateway | None = None, reader=read_words) -> FastAPI:
+    desk = Desk(gateway, reader)
     plugin = make_plugin(desk)
     # Its own checks already refuse other websites and other host names.
     plugin_routes = plugin.streamable_http_app(stateless_http=True, json_response=True).routes
@@ -34,14 +54,25 @@ def make_app(gateway: Gateway | None = None) -> FastAPI:
 
     @app.get("/api/{what}")
     def read(what: str, request: Request) -> JSONResponse:
-        status, answer = desk.answer(what, dict(request.query_params)) if what != "rulings" else (405, {})
+        status, answer = desk.answer(what, dict(request.query_params)) if what not in CHANGES else (405, {})
+        return JSONResponse(answer, status)
+
+    # The X-Hearsay header is there because another website can't send it without permission.
+    def send(what: str, new: BaseModel) -> JSONResponse:
+        status, answer = desk.answer(what, new.model_dump())
         return JSONResponse(answer, status)
 
     @app.post("/api/rulings")
     def rulings(new: NewRuling, x_hearsay: str = Header()) -> JSONResponse:
-        # The header is there because another website can't send it without permission.
-        status, answer = desk.answer("rulings", new.model_dump())
-        return JSONResponse(answer, status)
+        return send("rulings", new)
+
+    @app.post("/api/notes")
+    def notes(new: NewNote, x_hearsay: str = Header()) -> JSONResponse:
+        return send("notes", new)
+
+    @app.post("/api/orders")
+    def orders(new: NewOrder, x_hearsay: str = Header()) -> JSONResponse:
+        return send("orders", new)
 
     app.router.routes.extend(plugin_routes)
     app.mount("/", StaticFiles(directory=Path(__file__).parent / "web", html=True))

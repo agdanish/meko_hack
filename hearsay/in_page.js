@@ -1,7 +1,7 @@
 // Runs Hearsay's own Python inside the page, in place of the server. Only used by `python -m hearsay site`.
 (() => {
   const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/";
-  const KEPT = "hearsay-rulings";
+  const KEPT = "hearsay-changes";
   const kept = () => JSON.parse(sessionStorage.getItem(KEPT) || "[]");
   const bar = document.createElement("p");
   bar.className = "in-page";
@@ -24,8 +24,8 @@ def answer(what, asked):
     return json.dumps(desk.answer(what, json.loads(asked)))
 `);
     const answer = python.globals.get("answer");
-    // Each page starts afresh, so give it back the rulings made on earlier pages.
-    kept().forEach((ruling) => answer("rulings", JSON.stringify(ruling)));
+    // Each page starts afresh, so give it back the notes and rulings from earlier pages.
+    kept().forEach(([what, body]) => answer(what, JSON.stringify(body)));
     bar.textContent = "This demo runs entirely in your browser, with invented patients. ";
     const again = document.createElement("button");
     again.className = "plain";
@@ -41,9 +41,10 @@ def answer(what, asked):
   window.hearsayInPage = async (path, body) => {
     const answer = await started;
     const url = new URL(path, location.href);
-    const [status, found] = JSON.parse(answer(url.pathname.split("/").pop(), JSON.stringify(body || Object.fromEntries(url.searchParams))));
+    const what = url.pathname.split("/").pop();
+    const [status, found] = JSON.parse(answer(what, JSON.stringify(body || Object.fromEntries(url.searchParams))));
     if (status !== 200) throw new Error(found.detail);
-    if (body) sessionStorage.setItem(KEPT, JSON.stringify([...kept(), body]));
+    if (body && what !== "orders") sessionStorage.setItem(KEPT, JSON.stringify([...kept(), [what, body]]));
     return found;
   };
 })();

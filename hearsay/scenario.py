@@ -35,6 +35,30 @@ STEPS = [
 ORDER = "levetiracetam"
 
 
+# What the pages offer: which agent a note can go to, the usual drug for each question, and example notes.
+AGENTS = ("intake", "emergency", "neurology", "allergy", "discharge")
+DRUGS = {TOPIC: ORDER, "penicillin allergy": "amoxicillin"}
+EXAMPLES = {
+    TOPIC: [
+        {"title": "Old problem list", "kind": "restatement", "form": "problem_list", "author": "Previous clinic",
+         "agent": "discharge", "text": "Epilepsy."},
+        {"title": "Witness account", "kind": "witness_account", "form": "", "author": "Bystander, by phone",
+         "agent": "neurology", "text": "Fell without warning, went stiff, then all four limbs jerked for a minute. "
+                                       "Looked like an epileptic seizure."},
+        {"title": "Video-EEG report", "kind": "video_eeg_not_epileptic", "form": "", "author": "Neurophysiology",
+         "agent": "neurology", "text": "A typical event was recorded with no seizure activity. Not epileptic."},
+    ],
+    "penicillin allergy": [
+        {"title": "Care home medicines list", "kind": "restatement", "form": "problem_list", "author": "Care home",
+         "agent": "discharge", "text": "Penicillin allergy."},
+        {"title": "Allergy history", "kind": "patient_report", "form": "", "author": "Ward nurse",
+         "agent": "intake", "text": "Remembers a rash with amoxicillin as a child. Possible penicillin allergy."},
+        {"title": "Supervised dose report", "kind": "challenge_tolerated", "form": "", "author": "Allergy clinic",
+         "agent": "allergy", "text": "Took a full dose of amoxicillin with no reaction. Not allergic to penicillin."},
+    ],
+}
+
+
 def _for(patient, *steps, topic=TOPIC):
     return [(who, date, [_doc(*d, patient=patient, topic=topic) for d in docs]) for who, date, docs in steps]
 

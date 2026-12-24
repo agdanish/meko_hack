@@ -11,7 +11,7 @@ from typing import Literal
 import anthropic
 from pydantic import BaseModel, ValidationError
 
-from .reader import UnreadableNote
+from .reader import ReaderDown, UnreadableNote
 
 MODEL = "claude-opus-5-6"
 SYSTEM = """You read one clinical note and report what it says about whether the patient has {topic}.
@@ -35,10 +35,6 @@ NOTES = {
     "penicillin allergy": 'Amoxicillin is a penicillin. "NKDA" and "no known drug allergies" are ruled_out. A '
                           'reaction that is described but not called an allergy is not_mentioned.',
 }
-
-
-class ReaderDown(RuntimeError):
-    """The model can't be reached at all: no key, no credit, no network."""
 
 
 class Reading(BaseModel):

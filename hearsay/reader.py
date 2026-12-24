@@ -15,6 +15,10 @@ class UnreadableNote(RuntimeError):
     """A reader gave no usable answer about a note. Never treated as a status."""
 
 
+class ReaderDown(RuntimeError):
+    """An AI reader can't be reached at all: no key, no credit, no network."""
+
+
 TERMS = {"epilepsy": r"epilep(?:sy|tic)|seizures?(?: disorder)?",
          "penicillin allergy": r"(?:penicillin|amoxicillin|pen)[ -]allerg(?:y|ic)|allerg(?:y|ic) to (?:penicillin|amoxicillin)"}
 DENIALS = {"penicillin allergy": re.compile(r"\bNKDA\b|\bno known (?:drug )?allerg(?:y|ies)\b", re.I)}

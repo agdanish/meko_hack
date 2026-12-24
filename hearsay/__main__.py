@@ -22,14 +22,14 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="hearsay", description="Keeps uncertainty honest in patient records.")
     commands = parser.add_subparsers(dest="command", required=True)
     demo = commands.add_parser("demo", help="run the synthetic patient in the terminal")
-    serve = commands.add_parser("serve", help="open the comparison, the clinician screen and the why page")
+    serve = commands.add_parser("serve", help="open the web pages and the plug-in for other agents")
     serve.add_argument("--port", type=int, default=8000)
     serve.add_argument("--host", default="127.0.0.1", help="leave this alone outside a container: there is no login")
     for command in (demo, serve):
         command.add_argument("--live", action="store_true", help="use your Meko account (uses some of its allowance)")
         command.add_argument("--datapack", default="hearsay-demo", help="datapack for --live; use a new name for a clean run")
     test = commands.add_parser("test", help="run the 60 invented cases")
-    for command in (demo, test):
+    for command in (demo, serve, test):
         command.add_argument("--reader", choices=("words", "ai"), default="words",
                              help="who reads the notes: the word matcher, or an AI model (costs money)")
     site = commands.add_parser("site", help="build the demo that runs in a web page with no server")
@@ -66,7 +66,7 @@ def main() -> int:
         import uvicorn
 
         from .app import make_app
-        uvicorn.run(make_app(Gateway(meko, args.datapack, key, {CLINICIAN}) if meko else None), host=args.host, port=args.port)
+        uvicorn.run(make_app(Gateway(meko, args.datapack, key, {CLINICIAN}) if meko else None, reader), host=args.host, port=args.port)
         return 0
     try:
         for mode in ("hearsay",) if meko else MODES:

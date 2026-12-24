@@ -34,7 +34,8 @@ def page(record: Record, patient: str, topic: str) -> dict:
     if status != UNKNOWN:
         says, sure = (s.format(x=x) for s in SAYS[status])
     elif record.raised:
-        says, sure = f"Some notes mention {x}, but the evidence isn't on file.", (
+        says, sure = (f"Some notes mention {x}, but the evidence isn't on file." if record.bare else
+                      f"There is a document about {x} in your record, but nobody has drawn a conclusion from it yet."), (
             "Not known. This doesn't mean that you have it, or that you don't.")
     else:
         says, sure = f"Your record doesn't say that you have {x}.", "Nothing on file shows it either way."

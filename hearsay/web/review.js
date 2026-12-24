@@ -16,7 +16,7 @@ function card(item, clinicians) {
     add(row, "q", words(e.text));
     if (e.decides) add(row, "strong", ruling ? "New since the ruling" : "Needs your decision");
   });
-  decide(box, item, clinicians, item.evidence.map((e) => e.id), load);
+  decide(box, item, clinicians, item.evidence.map((e) => e.id), () => show(load));
   link(box, `Why does the record say this about ${item.patient}?`, page("why", item.patient, item.topic));
 }
 
@@ -42,4 +42,4 @@ async function load() {
   add(main, "p", live ? "These records are in your Meko account." : "These records are in an offline stand-in for Meko. Restarting the server resets them.", "why");
 }
 
-load().catch((problem) => { main.replaceChildren(); add(main, "p", `The patients didn’t load. ${problem.message}`); });
+keepShowing(load, "The patients didn’t load.");

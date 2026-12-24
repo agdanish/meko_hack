@@ -29,4 +29,4 @@ async function load() {
   link(add(main, "p"), "See every step", page("why", patient, topic));
 }
 
-load().catch((problem) => { main.replaceChildren(); add(main, "p", `This page didn’t load. ${problem.message}`); });
+keepShowing(load, "This page didn’t load.");

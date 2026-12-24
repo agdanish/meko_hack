@@ -46,7 +46,8 @@ def _claim(record: Record, patient: str, topic: str, who: dict) -> dict:
     if record.waiting:
         notes.append("Evidence is waiting for a clinician's decision.")
     if status == UNKNOWN:
-        notes.append("It has been written down, but no original evidence is on file.")
+        notes.append("It has been written down, but no original evidence is on file." if record.bare else
+                     "A document about it is on file, but no conclusion has been drawn from it.")
     out = {
         "resourceType": "AllergyIntolerance" if allergy else "Condition",
         "verificationStatus": {"coding": [{"system": f"{TERMS}{system}-{'verification' if allergy else 'ver-status'}",

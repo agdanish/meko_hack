@@ -10,7 +10,7 @@ Hearsay keeps uncertainty honest when several AI agents share one patient record
 | Phase | What it delivers | Status |
 |---|---|---|
 | [1. The rule](#phase-1-the-rule) | Certainty rule, Meko gateway, five scripted agents, comparison page | **Built.** Tested offline, not yet on a real Meko account |
-| [2. The proof](#phase-2-the-proof) | Live Meko, AI agents, clinician screens, shared lessons, 60-case test | **In progress.** Four of seven parts done. The AI reader is written but hasn't read a real note yet |
+| [2. The proof](#phase-2-the-proof) | Live Meko, AI agents, web app, shared lessons, 60-case test | **In progress.** Five of eight parts done. The AI reader is written but hasn't read a real note yet |
 | [3. The reach](#phase-3-the-reach) | Standard medical codes, plug-in for other agents, patient view, second condition, hosted demo | **Built**, except that the demo isn't online yet. No clinician has reviewed the allergy rules |
 
 [The problem](#the-problem) · [How it works](#how-it-works) · [Run it](#run-it) · [How it uses Meko](#how-it-uses-meko) · [The code](#the-code) · [Limits](#limits-today)
@@ -128,6 +128,10 @@ This is one scripted case that shows how the rule behaves. It isn't a measuremen
   simulated answers only: it hasn't read a note with the real model yet. The agents' other steps are still scripted.
 - [x] **Clinician screen.** The decisions that are waiting, with the documents beside each one and buttons to confirm,
   rule out or reopen. A ruling covers only the documents that were on the screen.
+- [x] **Adding notes and checking orders.** On the Patients page, hand a note to an agent for a new or existing patient
+  and see at once what the rule did with it and why. Each patient's page can also check a drug order. If another agent
+  writes something while a page is open, the page says so and offers to show it. It never redraws under a clinician who
+  is about to decide.
 - [x] **"Why does my record say this?"** One page per claim: who first wrote it, who repeated it, what evidence exists
   and who ruled on it.
 - [x] **Lessons shared across patients.** When the same sort of document has overstated things for two patients, such as
@@ -224,8 +228,17 @@ python -m venv .venv
 
 On Windows, use `.venv\Scripts\` in place of `.venv/bin/`.
 
-The server has the comparison, the clinician screen (Decisions) and a "why" page for each patient. It starts with six
-invented patients, and rulings last until it stops. Each "why" page links to the patient view and the FHIR download.
+The server starts with six invented patients, and changes last until it stops. To see the whole loop:
+
+1. **Patients:** type a new number such as P-101 and choose the example "Video-EEG report". The agent files it, reads it
+   and asks for a clinician.
+2. **Decisions:** read the report and rule epilepsy out.
+3. **P-101's page:** add the example "Old problem list", which says "Epilepsy". It is held, and the ruling stands.
+4. Check a drug order on the same page. It says to ask the prescriber first.
+
+Each patient's page also links to the plain-words version and the FHIR download.
+
+![The patients page: what each record says, and a form for handing an agent a new note.](docs/patients.png)
 
 ### With Docker
 
@@ -265,11 +278,12 @@ Actions tab. Visitors download about 7 MB the first time, most of it from cdn.js
 
 ```sh
 ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+.venv/bin/python -m hearsay serve --reader ai     # notes added on the pages are read by the model
 .venv/bin/python -m hearsay demo --reader ai
 .venv/bin/python -m hearsay test --reader ai
 ```
 
-This costs money: the test makes 114 short requests to Claude Opus 5.6, one per different note. That model keeps
+This costs money, and the text of each note goes to Anthropic. The test makes 114 short requests to Claude Opus 5.6, one per different note. That model keeps
 requests for 30 days, so use invented notes only.
 
 ### On Meko
@@ -277,7 +291,7 @@ requests for 30 days, so use invented notes only.
 ```sh
 cp .env.example .env        # add your Meko API key and a long random signing key
 .venv/bin/python -m hearsay demo --live
-.venv/bin/python -m hearsay serve --live        # the clinician screen on the same records
+.venv/bin/python -m hearsay serve --live        # the web pages on the same records
 ```
 
 One run uses about 7 memory searches and 9 conversation turns, and prints the exact count. The free plan's allowance
@@ -330,6 +344,8 @@ Python, FastAPI, Meko over MCP, and plain HTML, CSS and JavaScript.
   witness account can get "probable" out of it, though never "confirmed" or "ruled out".
 - Agents give their own names, and nothing checks them beyond refusing a clinician's name.
 - Hearsay can show that an agent had read an earlier note, not that it copied it.
+- A page notices changes made through the same server. It doesn't notice another program writing to the same Meko datapack
+  until you reload.
 - Only an exact copy is recognised. The same text with a new date, title or author counts as new evidence, so it can ask a
   clinician to look again. It can't undo "confirmed" or "ruled out", but it can strengthen a claim still marked "possible".
 - If Meko is slow rather than down, an order check can take a minute or more, even in an emergency.

@@ -92,6 +92,11 @@ class Record:
             e.strength.supports != UNKNOWN or e.id not in cited for e in self.evidence.values())
 
     @property
+    def bare(self) -> bool:
+        """Someone has said the patient has it, and nothing on file supports that."""
+        return not self.sources and any(c["said"] != RULED_OUT for c in self.claims)
+
+    @property
     def voices(self) -> int:
         """Agents who said it was at least probable, whatever they based it on."""
         return len({c["agent"] for c in self.claims if RANK.get(c["said"], 0) >= RANK[PROBABLE]})
@@ -114,6 +119,11 @@ class Gateway:
         self._texts: dict[str, str] = {}
         self._name = datapack
 
+    @property
+    def version(self) -> int:
+        """Goes up each time this gateway writes. Lets an open page notice without asking Meko."""
+        return len(self._written)
+
     # ---- what agents may do -------------------------------------------------
 
     def file(self, agent: str, doc: Document) -> str:
@@ -121,6 +131,8 @@ class Gateway:
         self._agent(agent)
         if doc.form and doc.form not in FORMS:
             raise ValueError(f"not a known form of document: {doc.form!r}")
+        if not doc.patient.strip() or not doc.text.strip():
+            raise ValueError("a document needs a patient and some text")
         chat = self._chat(agent, doc.patient)
         body = f"{doc.title}\n{doc.author}, {doc.date}\n\n{doc.text}\n".encode()
         kept = self._meko.call("artifact_put", filename=f"{doc.patient}-{doc.date}.txt", content_type="text/plain",
@@ -200,6 +212,8 @@ class Gateway:
                     ", but evidence against it is waiting for a clinician")
             elif risky and status == UNKNOWN:
                 known = (f"Someone has written {topic} for {patient}, without evidence. That doesn't make it safe"
+                         if record.bare else
+                         f"A document about {topic} is on file for {patient}, but no agent has drawn a conclusion from it"
                          if record.raised else f"No {topic} is on file for {patient}. That isn't proof there is none")
         except (MekoError, IncompleteRecord) as problem:
             status, review, known = UNKNOWN, False, f"The record couldn't be read ({problem})"
@@ -260,7 +274,7 @@ class Gateway:
         waiting, settled = [], []
         for patient, topic in dict.fromkeys((r["patient"], r["topic"]) for r in rows if r["patient"]):
             record = self._build(rows, patient, topic)
-            item = {"patient": patient, "topic": topic, "status": record.status}
+            item = {"patient": patient, "topic": topic, "status": record.status, "raised": record.raised, "bare": record.bare}
             if not record.waiting:
                 settled.append(item)
                 continue
@@ -288,7 +302,7 @@ class Gateway:
                           "caution": c.get("caution", ""), "cites": [self._describe(e) for e in cites],
                           "had_read": [i for i in c["had_read"] if i.startswith("C-")]})
         return {"patient": patient, "topic": topic, "status": record.status, "waiting": bool(record.waiting),
-                "raised": record.raised,
+                "raised": record.raised, "bare": record.bare,
                 "voices": record.voices, "sources": record.sources,
                 "steps": steps + [{"step": "ruling", **r} for r in rulings],
                 "evidence": [{**self._describe(e), "text": self.text(reader, patient, topic, e.id, record)}
