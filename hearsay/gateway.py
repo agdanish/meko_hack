@@ -146,26 +146,30 @@ class Gateway:
         key = f"E-{kept['content_hash'][:8]}"
         if key not in self.record(doc.patient, doc.topic, agent).evidence:
             self._write(agent, f"{doc.patient}: {doc.title} by {doc.author}, {doc.date}, is on file as {key}.", {
-                "type": "evidence", "id": key, "patient": doc.patient, "topic": doc.topic, "kind": doc.kind,
+                "type": "evidence", "id": key, "agent": agent, "patient": doc.patient, "topic": doc.topic, "kind": doc.kind,
                 "date": doc.date, "title": doc.title, "form": doc.form, "hash": kept["content_hash"]},
                 f"File {doc.title}", "Original documents are kept so that a claim can be checked against them.")
         return key
 
-    def recall(self, agent: str, patient: str, question: str, limit: int = 10) -> dict:
+    def recall(self, agent: str, patient: str, question: str, limit: int = 10, acting: bool = True) -> dict:
         """What Meko says: collective memory first, then what other agents noted.
 
         Limited to signed records about this patient, and shared lessons. A shared memory leaves
         Meko's memory search and joins its knowledge base, so this searches both.
+
+        Unless a person is only looking, what comes back is saved with the agent's next claim.
         """
         self._agent(agent)
         found = self._meko.call("context_search", query=f"{patient} {question}", limit=limit, agent_id=agent,
                                 conversation_id=self._chat(agent, patient), datapack_id=self._pack)["results"]
-        found = [m["chunk_text"] for m in found["knowledge_base"] or []] + [m["memory"] for m in found["memory"] or []]
-        records = [r for text in found if (r := self._read(text))]
-        mine = [r for r in records if r["patient"] in (patient, "")]
-        seen = self._seen.setdefault((agent, patient), [])
-        seen += [r["id"] for r in mine if r["id"] not in seen]
-        return {"notes": [r["said_as"] for r in mine], "ignored": len(found) - len(mine)}
+        found = [(m["chunk_text"], True) for m in found["knowledge_base"] or []] + [
+            (m["memory"], False) for m in found["memory"] or []]
+        mine = [(r, shared) for text, shared in found if (r := self._read(text)) and r["patient"] in (patient, "")]
+        if acting:
+            seen = self._seen.setdefault((agent, patient), [])
+            seen += dict.fromkeys(r["id"] for r, _ in mine if r["id"] not in seen)
+        return {"notes": [r["said_as"] for r, _ in mine], "ignored": len(found) - len(mine),
+                "found": [{"by": self._by(r), "type": r["type"], "text": r["said_as"], "shared": shared} for r, shared in mine]}
 
     def propose(self, agent: str, patient: str, topic: str, status: str, cites: list[str], date: str) -> dict:
         """Ask for a status. The answer says what the record may actually say, and why."""
@@ -177,7 +181,7 @@ class Gateway:
         lessons = self.lessons(topic)
         overstated = [e.form for e in cited if e.form and not e.strength.refutes and e.strength.supports == UNKNOWN
                       ] if status in (PROBABLE, CONFIRMED) and RANK[status] > RANK.get(verdict.status, 0) else []
-        claim = {"type": "claim", "id": f"C-{len(record.claims) + 1}-{agent}", "patient": patient, "topic": topic,
+        claim = {"type": "claim", "id": f"C-{len(record.claims) + 1}-{agent}-{topic}", "patient": patient, "topic": topic,
                  "agent": agent, "said": status, **asdict(verdict), "cites": [e.id for e in cited],
                  "unknown_cites": [c for c in cites if c not in record.evidence],
                  "had_read": list(self._seen.get((agent, patient), [])), "date": date,
@@ -298,6 +302,8 @@ class Gateway:
         """Who first wrote it, who repeated it, what evidence there is, and who ruled on it."""
         record = self.record(patient, topic, reader)
         steps, rulings, started = [], list(record.rulings), False
+        known = {r["id"]: {"by": self._by(r), "status": r.get("said", r.get("status"))}
+                 for r in [*record.claims, *record.rulings, *self.lessons(topic)]}
         for c in record.claims:
             while rulings and rulings[0]["seq"] <= c["after_ruling"]:
                 steps.append({"step": "ruling", **rulings.pop(0)})
@@ -309,13 +315,30 @@ class Gateway:
             steps.append({"step": "first" if first else "evidence" if original else "repeat", "agent": c["agent"],
                           "date": c["date"], "said": c["said"], "outcome": c["outcome"], "reason": c["reason"],
                           "caution": c.get("caution", ""), "cites": [self._describe(e) for e in cites],
-                          "had_read": [i for i in c["had_read"] if i.startswith("C-")]})
+                          "had_read": [known[i] for i in c["had_read"] if i in known and known[i]["by"] != c["agent"]]})
         return {"patient": patient, "topic": topic, "status": record.status, "waiting": bool(record.waiting),
                 "raised": record.raised, "bare": record.bare,
                 "voices": record.voices, "sources": record.sources,
                 "steps": steps + [{"step": "ruling", **r} for r in rulings],
                 "evidence": [{**self._describe(e), "text": self.text(reader, patient, topic, e.id, record)}
                              for e in record.evidence.values()]}
+
+    def memories(self) -> list[dict]:
+        """Every claim, ruling and lesson: who wrote it, who recalled it before their next claim, who can see it."""
+        rows = self._everyone()
+        readers: dict[tuple, dict] = {}
+        for r in rows:
+            for key in r.get("had_read", []):
+                for about in (r["patient"], ""):        # a lesson is about no patient
+                    readers.setdefault((about, key), {})[r["agent"]] = None
+        return [{"type": r["type"], "patient": r["patient"], "topic": r["topic"], "by": self._by(r), "text": r["said_as"],
+                 "date": r.get("date", ""), "shared": r["type"] != "claim",
+                 "recalled_by": [a for a in readers.get((r["patient"], r["id"]), {}) if a != self._by(r)]}
+                for r in rows if r["type"] != "evidence"]
+
+    @staticmethod
+    def _by(r: dict) -> str:
+        return r.get("clinician") or r.get("agent", "")
 
     def text(self, reader: str, patient: str, topic: str, key: str, record: Record | None = None) -> str:
         """The original document, checked against the hash in its evidence record."""
@@ -350,7 +373,8 @@ class Gateway:
                     continue
                 self._write(agent, f"{FORMS[form].capitalize()} have stated {topic} more firmly than the evidence "
                                    "allowed, for more than one patient. Check the original note.",
-                            {"type": "lesson", "id": f"L-{form}-{topic}", "patient": "", "topic": topic, "form": form},
+                            {"type": "lesson", "id": f"L-{form}-{topic}", "agent": agent, "patient": "", "topic": topic,
+                             "form": form},
                             "What have earlier patients taught us?", "Two patients' notes did this.", share=True)
                 learned.append(form)
         except (MekoError, IncompleteRecord):

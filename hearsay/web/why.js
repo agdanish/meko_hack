@@ -1,21 +1,22 @@
 const main = document.getElementById("main");
 const asked = new URLSearchParams(location.search);
 const patient = asked.get("patient") || "", topic = asked.get("topic") || "epilepsy";
-const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
 const SAYS = { first: "First written", repeat: "Repeated, with no evidence of its own", evidence: "Backed by evidence", ruling: "Ruling" };
+
+const source = ({ by, status }) => (status ? `${by} (${WORDS[status]})` : "a lesson from other patients");
 
 function step(list, s) {
   const row = add(list, "li", "", s.step);
   add(row, "span", `${day(s.date)}, ${s.agent || s.clinician}`);
   add(row, "b", SAYS[s.step]);
   if (s.step === "ruling") {
-    add(row, "p", `Marked ${WORDS[s.status]}, after considering ${many(s.considered.length, "document", "documents")}.`);
+    add(row, "p", `Marked ${WORDS[s.status]}, after considering ${many(s.considered.length, "document", "documents")}. Shared with every agent.`);
     return;
   }
   add(row, "p", `Said ${topic} is ${WORDS[s.said]}, from: ${s.cites.map((e) => e.title).join(", ") || "nothing"}.`);
   add(row, "p", s.reason, "why");
   if (s.caution) add(row, "p", `Lesson from other patients: ${s.caution}`, "why");
-  if (s.had_read.length) add(row, "p", `Had already read ${many(s.had_read.length, "earlier claim", "earlier claims")}.`, "why");
+  if (s.had_read.length) add(row, "p", `Had first recalled from Meko: ${[...new Set(s.had_read.map(source))].join(", ")}.`, "why");
 }
 
 // The forms stay put while the record above them is redrawn, so an answer isn't wiped by its own effect.

@@ -8,6 +8,8 @@ const add = (parent, tag, text = "", cls = "") => {
   if (cls) el.className = cls;
   return el;
 };
+const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
+const first = (text) => text[0].toUpperCase() + text.slice(1);
 const day = (iso) => new Date(iso + "T00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
 function label(cell, status, review, topic = "epilepsy") {
@@ -25,6 +27,14 @@ const WORDS = {
 const words = (text) => text.split("\n\n").slice(1).join("\n\n").trim();
 const page = (name, patient, topic) => `${name}.html?${new URLSearchParams({ patient, topic })}`;
 const link = (parent, text, href) => { add(parent, "a", text).href = href; };
+
+// One memory: whose it is, and its sentence as saved in Meko.
+function memory(list, m, cls = "") {
+  const row = add(list, "li", "", cls);
+  add(row, "b", m.type === "lesson" ? "A lesson from other patients" : m.type === "ruling" ? `${m.by}’s ruling` : m.type === "evidence" ? `Filed by ${m.by}` : first(m.by));
+  add(row, "p", m.text);
+  return row;
+}
 
 let sending = 0;
 async function api(path, body) {

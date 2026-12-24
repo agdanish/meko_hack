@@ -12,7 +12,8 @@ from .meko import MekoError, OfflineMeko
 from .reader import ReaderDown, UnreadableNote, read
 from .rules import EVIDENCE, FORMS
 
-CHANGES = ("rulings", "notes", "orders")        # what a page can send. Everything else only reads.
+CHANGES = ("rulings", "notes", "orders", "recalls")        # what a page can send. Everything else only reads.
+SEARCHERS = tuple(dict.fromkeys([*scenario.AGENTS, "pharmacy"]))        # pharmacy checks orders and gets no notes
 PATIENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,39}")
 
 
@@ -40,6 +41,10 @@ class Desk:
             with self.lock:
                 if what == "orders":
                     return 200, self._order(**asked)
+                if what == "recalls":
+                    return 200, self._recall(**asked)
+                if what == "memories":
+                    return 200, {"memories": self.g.memories(), "agents": SEARCHERS, "live": self.live}
                 if what == "comparison":
                     return 200, {"modes": MODES, "runs": {mode: run(mode) for mode in MODES}}
                 if what == "ward":
@@ -75,11 +80,11 @@ class Desk:
         if date.fromisoformat(written_on) > date.today() + timedelta(days=1):       # the browser may be a time zone ahead
             raise ValueError("A note can't be from the future.")
         with self.lock:
-            self.g.recall(agent, patient, topic)
+            recalled = self.g.recall(agent, patient, topic)["found"]
             key = self.g.file(agent, Document(patient, topic, kind, written_on, title, author, text, form))
             caution = self.g.caution(agent, patient, topic, form)
             before = [c["said"] for c in self.g.record(patient, topic, agent).claims if c["agent"] == agent]
-        out = {"evidence_id": key, "said": None, "outcome": "filed", "missing": [], "caution": "",
+        out = {"evidence_id": key, "recalled": recalled, "said": None, "outcome": "filed", "missing": [], "caution": "",
                "reason": "The note names no diagnosis, so it was filed and nothing was claimed."}
         try:
             # A note that names no diagnosis is new evidence for what the agent already thought.
@@ -99,6 +104,13 @@ class Desk:
         if not 0 < len(drug) <= 100:
             raise ValueError("Name the drug, in 100 characters or fewer.")
         return self.g.check_order("pharmacy", patient, topic, drug, emergency)
+
+    def _recall(self, agent: str, patient: str, topic: str) -> dict:
+        """What an agent would find in Meko now. A person is asking, so it doesn't count as the agent's reading."""
+        self._check(patient, topic)
+        if agent not in SEARCHERS:
+            raise ValueError("Choose the agent from the list.")
+        return self.g.recall(agent, patient, topic, acting=False)
 
     @staticmethod
     def _check(patient: str, topic: str) -> None:

@@ -99,7 +99,7 @@ def test_why_tells_who_wrote_it_who_repeated_it_and_who_ruled(g):
     g.propose("pharmacy", "P1", TOPIC, "confirmed", [g.file("pharmacy", copy)], "2026-01-04")
     why = g.why("x", "P1", TOPIC)
     assert [s["step"] for s in why["steps"]] == ["first", "repeat", "ruling", "repeat"]
-    assert why["steps"][1]["had_read"] == ["C-1-intake"]
+    assert why["steps"][1]["had_read"] == [{"by": "intake", "status": "possible"}]
     assert (why["voices"], why["sources"], why["status"]) == (2, 1, "ruled_out")
 
 
@@ -165,9 +165,10 @@ def test_free_text_cannot_become_a_lesson(g):
 # ---- the 60 cases ------------------------------------------------------------
 
 def test_the_readme_reports_what_the_test_reports():
-    readme = (Path(__file__).parent.parent / "README.md").read_text()
+    root = Path(__file__).parent.parent
+    readme = (root / "docs" / "test.md").read_text()
     for line in report().splitlines()[2:6]:
-        assert line in readme
+        assert line in readme and line in (root / "README.md").read_text()
     results, misread = trial()
     wrong = {r.case.id for r in results["Hearsay"] if r.too_sure or r.held_back}
     assert {i for i in wrong if f"| {i} |" in readme} == wrong == {"F1", "F2", "F3", "F4", "F6", "F7"}

@@ -7,7 +7,7 @@ body { margin: 0; background: var(--desk); color: var(--ink); font: 1rem/1.5 Atk
 header, main, footer { max-width: 72rem; margin: auto; padding: 0 1.5rem }
 header { padding-top: 2.5rem; padding-bottom: 2rem }
 header p { max-width: 62ch; margin: 0 }
-nav { display: flex; gap: 1.25rem }
+nav { display: flex; flex-wrap: wrap; gap: .3rem 1.25rem }
 a { color: inherit; text-underline-offset: .2em }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px }
 h1 { font-size: clamp(1.9rem, 5vw, 3.2rem); line-height: 1.1; margin: .4rem 0 1rem; max-width: 18ch; letter-spacing: -.02em }
@@ -73,6 +73,23 @@ nav [aria-current] { font-weight: 700; text-decoration-thickness: 3px }
 .changed-bar button { color: inherit }
 footer { padding-top: 1.5rem; padding-bottom: 3rem; font-size: .9rem }
 footer p { max-width: 75ch }
+#steps { margin-top: 1rem }
+.results { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr) }
+.results li { padding: 1.2rem 1.25rem }
+.results .label { font-size: 1.6rem; margin-top: .3rem }
+.figures { margin-top: 1rem }
+.figures :is(th, td):first-child { padding-left: 1rem }
+.figures thead th { font-size: 1rem }
+.figures .c0 th { font-weight: 700 }
+.amount::before { content: ""; display: inline-block; height: .9rem; width: calc(var(--n) / 60 * 75%); margin-right: .5rem; vertical-align: -.1rem; border-radius: 0 4px 4px 0; background: #757da8 }
+.amount { display: block; white-space: nowrap }
+.c0 .amount::before { background: var(--ink) }
+[style="--n: 0"]::before { display: none }
+h3 { font-size: 1rem; margin: 1rem 0 0 }
+summary { cursor: pointer }
+details .evidence { margin-bottom: 0 }
+.group { background: var(--white); padding: .8rem 1.5rem; margin-bottom: .5rem }
+.group summary { font-weight: 700 }
 @media (max-width: 46rem) {
   header, main, footer { padding-left: 1rem; padding-right: 1rem }
   table, tbody, tr, th, td { display: block }
@@ -81,7 +98,10 @@ footer p { max-width: 75ch }
   td { padding: .7rem .9rem }
   td::before { content: attr(data-mode); display: block; font-size: .85rem }
   .order th { margin-top: 1rem }
-  .sheet { grid-template-columns: 1fr }
+  .sheet, .results { grid-template-columns: 1fr }
+  .figures tr { padding: .8rem 0 }
+  .figures tbody th { padding: .2rem .9rem; font-weight: 700 }
+  .figures td { border: 0; padding: .3rem .9rem }
   .people li { grid-template-columns: 1fr auto }
   .people li > :nth-child(2) { grid-column: 1 / -1; grid-row: 2 }
 }

@@ -43,6 +43,12 @@ class NewOrder(BaseModel):
     emergency: bool = False
 
 
+class NewRecall(BaseModel):
+    agent: str
+    patient: str
+    topic: str
+
+
 def make_app(gateway: Gateway | None = None, reader=read_words) -> FastAPI:
     desk = Desk(gateway, reader)
     plugin = make_plugin(desk)
@@ -73,6 +79,11 @@ def make_app(gateway: Gateway | None = None, reader=read_words) -> FastAPI:
     @app.post("/api/orders")
     def orders(new: NewOrder, x_hearsay: str = Header()) -> JSONResponse:
         return send("orders", new)
+
+    # It changes nothing, but each search counts against a Meko account, so another website mustn't be able to ask.
+    @app.post("/api/recalls")
+    def recalls(new: NewRecall, x_hearsay: str = Header()) -> JSONResponse:
+        return send("recalls", new)
 
     app.router.routes.extend(plugin_routes)
     app.mount("/", StaticFiles(directory=Path(__file__).parent / "web", html=True))

@@ -68,7 +68,7 @@ class AIReader:
             except TypeError as error:          # how the SDK says that it found no key
                 if "authentication" not in str(error):
                     raise
-                raise ReaderDown("No key for the AI model. The README says how to add one.") from None
+                raise ReaderDown("No key for the AI model. docs/running.md says how to add one.") from None
             if reply.stop_reason == "refusal":
                 raise UnreadableNote("The AI model declined to read this note.")
             reading = reply.parsed_output if reply.stop_reason == "end_turn" else None

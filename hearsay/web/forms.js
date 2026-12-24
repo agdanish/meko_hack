@@ -1,5 +1,4 @@
 // The two things a page can ask the agents to do: take a note, and check a drug order.
-const first = (text) => text[0].toUpperCase() + text.slice(1);
 const today = () => new Date().toLocaleDateString("en-CA");     // the reader's own date, as YYYY-MM-DD
 
 function field(form, text, tag, set = {}) {
@@ -79,6 +78,10 @@ function noteForm(parent, choices, about, done) {
     if (got.missing.length) add(answer, "p", `What would help: ${got.missing.join("; ")}.`);
     if (got.caution) add(answer, "p", `Lesson from other patients: ${got.caution}`);
     if (got.waiting) link(add(answer, "p"), "A decision is waiting", "review.html");
+    const before = add(answer, "details");
+    add(before, "summary", got.recalled.length ? `Before this, ${agent.value} recalled ${many(got.recalled.length, "memory", "memories")} from Meko` : `Before this, ${agent.value} asked Meko and found nothing on ${sent.patient}`);
+    const recalled = add(before, "ul", "", "evidence");
+    got.recalled.forEach((m) => memory(recalled, m));
     if (who) link(add(answer, "p"), `Open ${sent.patient}`, page("why", sent.patient, sent.topic));
     // The note is saved by now, so a page that fails to redraw mustn't read as a failed note.
     await done().catch((problem) => add(answer, "p", `The page didn’t refresh. ${problem.message}`));

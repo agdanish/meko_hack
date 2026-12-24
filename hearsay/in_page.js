@@ -44,7 +44,7 @@ def answer(what, asked):
     const what = url.pathname.split("/").pop();
     const [status, found] = JSON.parse(answer(what, JSON.stringify(body || Object.fromEntries(url.searchParams))));
     if (status !== 200) throw new Error(found.detail);
-    if (body && what !== "orders") sessionStorage.setItem(KEPT, JSON.stringify([...kept(), [what, body]]));
+    if (body && ["notes", "rulings"].includes(what)) sessionStorage.setItem(KEPT, JSON.stringify([...kept(), [what, body]]));
     return found;
   };
 })();
