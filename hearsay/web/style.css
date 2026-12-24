@@ -1,0 +1,38 @@
+/* Carbon-copy forms: the white top copy, then canary and pink, each a little further from the original. */
+@font-face { font-family: Atkinson; src: url(fonts/atkinson-hyperlegible-latin-400-normal.woff2); font-weight: 400; font-display: swap }
+@font-face { font-family: Atkinson; src: url(fonts/atkinson-hyperlegible-latin-700-normal.woff2); font-weight: 700; font-display: swap }
+:root { --ink: #1f2a6b; --soft: #565f93; --desk: #dfe4ef; --white: #fff; --canary: #fdf3b4; --pink: #fbdde4; --red: #b3122e; --line: #1f2a6b33; color-scheme: light }
+* { box-sizing: border-box }
+body { margin: 0; background: var(--desk); color: var(--ink); font: 1rem/1.5 Atkinson, Verdana, sans-serif }
+header, main, footer { max-width: 72rem; margin: auto; padding: 0 1.5rem }
+header { padding-top: 2.5rem; padding-bottom: 2rem }
+header p { max-width: 62ch; margin: 0 }
+.name { font-weight: 700 }
+h1 { font-size: clamp(1.9rem, 5vw, 3.2rem); line-height: 1.1; margin: .4rem 0 1rem; max-width: 18ch; letter-spacing: -.02em }
+table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed }
+th, td { text-align: left; vertical-align: top; padding: .9rem 1rem; border-bottom: 1px solid var(--line) }
+thead th { font-size: 1.05rem; border-bottom: 2px solid var(--ink) }
+.c0 { background: var(--white) } .c1 { background: var(--canary) } .c2 { background: var(--pink) }
+tbody th { font-weight: 400 }
+th:first-child { padding-left: 0 }
+tbody th b, tbody th span, tbody th q { display: block }
+tbody th span, .why { color: var(--soft); font-size: .9rem }
+tbody th q { margin-top: .3rem }
+.label { display: block; font-weight: 700; font-size: 1.35rem; line-height: 1.2 }
+.label i { font-style: normal; font-size: 1.5em; line-height: .8 }   /* the question mark is the point */
+.label s { text-decoration-thickness: 3px }
+.why { display: block; margin-top: .35rem }
+.changed .label { box-shadow: inset 3px 0 var(--ink); padding-left: .6rem }
+.order th, .order td { border-bottom: 0; border-top: 2px solid var(--ink) }
+.bad .label { color: var(--red) }
+footer { padding-top: 1.5rem; padding-bottom: 3rem; font-size: .9rem }
+footer p { max-width: 75ch }
+@media (max-width: 46rem) {
+  header, main, footer { padding-left: 1rem; padding-right: 1rem }
+  table, tbody, tr, th, td { display: block }
+  thead { display: none }
+  tbody th { padding: 1.6rem 0 .6rem; border: 0 }
+  td { padding: .7rem .9rem }
+  td::before { content: attr(data-mode); display: block; font-size: .85rem }
+  .order th { margin-top: 1rem }
+}
