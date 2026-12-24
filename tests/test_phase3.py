@@ -220,3 +220,15 @@ def test_the_built_demo_holds_every_module_it_needs(tmp_path):
         assert page.read_text().index("in_page.js") < page.read_text().index("common.js")
     with pytest.raises(SystemExit):
         site.build(tmp_path / "out")
+
+
+def test_the_server_stays_on_this_computer_unless_told_otherwise(monkeypatch):
+    import uvicorn
+
+    from hearsay.__main__ import main
+    started = []
+    monkeypatch.setattr(uvicorn, "run", lambda app, **where: started.append(where["host"]))
+    for extra in ([], ["--host", "0.0.0.0"]):
+        monkeypatch.setattr("sys.argv", ["hearsay", "serve", *extra])
+        assert main() == 0
+    assert started == ["127.0.0.1", "0.0.0.0"]

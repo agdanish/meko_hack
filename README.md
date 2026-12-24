@@ -227,6 +227,19 @@ On Windows, use `.venv\Scripts\` in place of `.venv/bin/`.
 The server has the comparison, the clinician screen (Decisions) and a "why" page for each patient. It starts with six
 invented patients, and rulings last until it stops. Each "why" page links to the patient view and the FHIR download.
 
+### With Docker
+
+This is optional. It replaces the Python setup above.
+
+```sh
+docker build -t hearsay .
+docker run --rm -p 127.0.0.1:8000:8000 hearsay    # then open http://127.0.0.1:8000
+docker run --rm hearsay test                      # the 60 cases
+```
+
+Keep the `127.0.0.1:` in front of the port. There is no login, and without it other computers on your network could reach
+the server.
+
 ### With your own agents
 
 While the server runs, any MCP client on this computer can connect to `http://127.0.0.1:8000/mcp`. In Claude Code:
@@ -304,6 +317,7 @@ Python, FastAPI, Meko over MCP, and plain HTML, CSS and JavaScript.
 | `hearsay/plugin.py` | The MCP server for other agents |
 | `hearsay/fhir.py`, `plain.py` | The FHIR export and the patient's wording |
 | `hearsay/site.py`, `in_page.js` | The demo with no server |
+| `Dockerfile` | The same server in a container |
 | `tests/` | Tests for all of the above |
 
 ## Limits today

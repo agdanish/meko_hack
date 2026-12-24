@@ -24,6 +24,7 @@ def main() -> int:
     demo = commands.add_parser("demo", help="run the synthetic patient in the terminal")
     serve = commands.add_parser("serve", help="open the comparison, the clinician screen and the why page")
     serve.add_argument("--port", type=int, default=8000)
+    serve.add_argument("--host", default="127.0.0.1", help="leave this alone outside a container: there is no login")
     for command in (demo, serve):
         command.add_argument("--live", action="store_true", help="use your Meko account (uses some of its allowance)")
         command.add_argument("--datapack", default="hearsay-demo", help="datapack for --live; use a new name for a clean run")
@@ -65,7 +66,7 @@ def main() -> int:
         import uvicorn
 
         from .app import make_app
-        uvicorn.run(make_app(Gateway(meko, args.datapack, key, {CLINICIAN}) if meko else None), host="127.0.0.1", port=args.port)
+        uvicorn.run(make_app(Gateway(meko, args.datapack, key, {CLINICIAN}) if meko else None), host=args.host, port=args.port)
         return 0
     try:
         for mode in ("hearsay",) if meko else MODES:
