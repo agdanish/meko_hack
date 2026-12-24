@@ -15,7 +15,9 @@ class UnreadableNote(RuntimeError):
     """A reader gave no usable answer about a note. Never treated as a status."""
 
 
-TERMS = {"epilepsy": r"epilep(?:sy|tic)|seizures?(?: disorder)?"}
+TERMS = {"epilepsy": r"epilep(?:sy|tic)|seizures?(?: disorder)?",
+         "penicillin allergy": r"(?:penicillin|amoxicillin|pen)[ -]allerg(?:y|ic)|allerg(?:y|ic) to (?:penicillin|amoxicillin)"}
+DENIALS = {"penicillin allergy": re.compile(r"\bNKDA\b|\bno known (?:drug )?allerg(?:y|ies)\b", re.I)}
 FAMILY = re.compile(r"\b(family history|FHx?|mother|father|sister|brother|aunt|uncle|cousin|son|daughter)\b", re.I)
 NEGATED = (r"\b(?:no|not|denies|without|never had|ruled out|excludes?d?)\b(?:\s+[\w-]+){{0,4}}\s+(?:{t})"
            r"|\bnon-?\s?(?:{t})|(?:{t})\s+(?:has been |was |is )?(?:ruled out|excluded)")
@@ -33,6 +35,9 @@ def read(text: str, topic: str = "epilepsy", caution: str = "") -> str | None:
     term = TERMS[topic]
     found = None
     for sentence in re.split(r"(?:(?<=[.!;\n])|(?<=\w\?))\s+", text):
+        if topic in DENIALS and DENIALS[topic].search(sentence):
+            found = RULED_OUT
+            continue
         if not re.search(rf"\b(?:non-?)?(?:{term})\b", sentence, re.I) or FAMILY.search(sentence):
             continue
         # "Cannot exclude" and "rule out seizure" are doubts, not denials, so they are read first.

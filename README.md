@@ -11,7 +11,7 @@ Hearsay keeps uncertainty honest when several AI agents share one patient record
 |---|---|---|
 | [1. The rule](#phase-1-the-rule) | Certainty rule, Meko gateway, five scripted agents, comparison page | **Built.** Tested offline, not yet on a real Meko account |
 | [2. The proof](#phase-2-the-proof) | Live Meko, AI agents, clinician screens, shared lessons, 60-case test | **In progress.** Four of seven parts done. The AI reader is written but hasn't read a real note yet |
-| [3. The reach](#phase-3-the-reach) | Standard medical codes, plug-in for other agents, patient view, second condition | Planned |
+| [3. The reach](#phase-3-the-reach) | Standard medical codes, plug-in for other agents, patient view, second condition, hosted demo | **Built**, except that the demo isn't online yet. No clinician has reviewed the allergy rules |
 
 [The problem](#the-problem) · [How it works](#how-it-works) · [Run it](#run-it) · [How it uses Meko](#how-it-uses-meko) · [The code](#the-code) · [Limits](#limits-today)
 
@@ -24,6 +24,11 @@ bring the label back.
 A 2016 study presented to the American Epilepsy Society followed 100 patients whose events were shown not to be
 epileptic and whose records were corrected. In 32 of them, [later notes called the events seizures
 again](https://aesnet.org/abstractslisting/misdiagnosis-perseveration-facilitated-by-the-emr--nonepileptic-spells--reverting-to-seizures).
+
+Penicillin allergy has the same problem. In [one hospital system](https://doi.org/10.1002/jhm.2083), 55 patients came
+back within a year of a negative penicillin skin test, and 20 of them had the allergy written into their record again
+for no apparent reason. In [another study](https://doi.org/10.1016/j.anai.2026.02.005), 15 of 88 patients cleared by
+testing were wrongly labelled again within a year.
 
 AI agents that share memory can do the same thing faster: one agent's guess becomes the next agent's source.
 
@@ -51,7 +56,7 @@ An agent proposes a status: possible, probable, confirmed or ruled out. The gate
 | Held | A clinician has already ruled on this and nothing strong enough has arrived since, or nothing cited supports the claim |
 | Needs a clinician | Strong evidence has arrived and a person must decide |
 
-What each kind of evidence can do today:
+What each kind of evidence about **epilepsy** can do today:
 
 | Evidence | Strongest status it supports |
 |---|---|
@@ -62,6 +67,23 @@ What each kind of evidence can do today:
 | A routine EEG with epileptiform activity | Probable |
 | A typical event on video-EEG with seizure activity | Confirmed, once a clinician agrees |
 | A typical event on video-EEG without seizure activity | Ruled out, once a clinician agrees |
+
+And about **penicillin allergy**:
+
+| Evidence | Strongest status it supports |
+|---|---|
+| A letter, summary or list that repeats an earlier note | None |
+| A relative's allergy, or a known side effect such as an upset stomach | None |
+| A negative skin test | None by itself. The usual next step is a supervised dose. |
+| The patient's own account of a past reaction | Possible |
+| A reaction that a clinician saw and recorded at the time | Probable |
+| A positive skin test | Probable |
+| An allergic reaction to a supervised dose | Confirmed, once a clinician agrees |
+| A supervised dose taken without a reaction | Ruled out, once a clinician agrees |
+
+**Drug orders work the other way round for an allergy.** A drug for epilepsy needs epilepsy to be at least probable.
+Penicillin needs the allergy to be ruled out, or never mentioned. So a label with no evidence behind it still means "ask
+first": Hearsay won't call it an allergy, and won't call it safe either.
 
 Three safeguards:
 
@@ -157,15 +179,31 @@ F1 and F2 matter most: a true, long-standing diagnosis looks unproven until some
 
 ## Phase 3: the reach
 
-**Status: planned, only once phase 2 is finished.**
+**Status: built, except that the demo isn't online yet.** It was started before phase 2 was finished: live Meko, the AI
+reader's first real run and the clinician's review are still open.
 
-1. **Standard medical codes.** Match each status to the `verificationStatus` codes in FHIR, the format many hospital
-   systems use to exchange records.
-2. **A plug-in for other agents.** Offer the gateway as an MCP server, so any team's agents can use the certainty check.
-3. **Patient view.** A plain-language page that says what the record claims and how sure it is.
-4. **A second condition,** such as penicillin allergy, to show the rule isn't only about epilepsy. It needs its own
-   evidence table and its own clinical review.
-5. **A hosted demo** that opens without installing anything.
+- [x] **Standard medical codes.** Each record can be downloaded as FHIR R4, the format many hospital systems use to
+  exchange records. The exports were checked against the official R4 definitions, not against a real hospital system.
+- [x] **A plug-in for other agents.** The gateway is an MCP server, so any team's agents can use the certainty check.
+  There is no tool for making a ruling: only a person on the Decisions page can do that.
+- [x] **Patient view.** A plain-language page that says what the record claims, how sure it is and what to ask. It uses
+  fixed sentences, not AI.
+- [x] **A second condition,** penicillin allergy, with its own evidence table. It still needs its own clinical review.
+- [ ] **A hosted demo** that opens without installing anything. Built and tested: the visitor's browser runs the same
+  Python code, so there is no server. It isn't published yet.
+
+| Hearsay | FHIR condition | FHIR allergy |
+|---|---|---|
+| Not established, but written down | `unconfirmed` | `unconfirmed` |
+| Possible | `unconfirmed` | `unconfirmed` |
+| Probable | `provisional` | `unconfirmed` |
+| Confirmed | `confirmed` | `confirmed` |
+| Ruled out | `refuted` | `refuted` |
+
+FHIR has fewer steps, so Hearsay's own word goes along as text. An unproven allergy is exported and never left out,
+because a missing allergy reads as "no allergy".
+
+![The patient's page: what the record says, how sure it is, what it is based on and what to ask.](docs/patient.png)
 
 Left out on purpose: a chatbot, diagnosis prediction, and real patient data.
 
@@ -186,8 +224,29 @@ python -m venv .venv
 
 On Windows, use `.venv\Scripts\` in place of `.venv/bin/`.
 
-The server has the comparison, the clinician screen (Decisions) and a "why" page for each patient. It starts with four
-invented patients, and rulings last until it stops.
+The server has the comparison, the clinician screen (Decisions) and a "why" page for each patient. It starts with six
+invented patients, and rulings last until it stops. Each "why" page links to the patient view and the FHIR download.
+
+### With your own agents
+
+While the server runs, any MCP client on this computer can connect to `http://127.0.0.1:8000/mcp`. In Claude Code:
+
+```sh
+claude mcp add --transport http hearsay http://127.0.0.1:8000/mcp
+```
+
+Your agents then share one record with the web pages: whatever they file or claim shows up there, and anything that needs
+a person waits under Decisions. The tools are `evidence_kinds`, `recall`, `file_document`, `propose` and `check_order`.
+
+### As a web page with no server
+
+```sh
+.venv/bin/python -m hearsay site demo-site
+.venv/bin/python -m http.server -d demo-site    # then open http://127.0.0.1:8000
+```
+
+To put it online with GitHub Pages, choose "GitHub Actions" under Settings > Pages, then run "Publish the demo" from the
+Actions tab. Visitors download about 7 MB the first time, most of it from cdn.jsdelivr.net.
 
 ### With an AI reader
 
@@ -241,14 +300,21 @@ Python, FastAPI, Meko over MCP, and plain HTML, CSS and JavaScript.
 | `hearsay/reader.py`, `ai_reader.py` | Read a status from a note, by word matching or with an AI model |
 | `hearsay/scenario.py`, `demo.py` | The invented patients and the three-way comparison |
 | `hearsay/cases.py`, `trial.py` | The 60 cases and the four-way test |
-| `hearsay/app.py`, `web/` | The comparison, clinician and "why" pages |
-| `tests/` | Rule, gateway, Meko client, AI reader, page and 60-case tests |
+| `hearsay/app.py`, `desk.py`, `web/` | The server, the answers behind the pages, and the pages |
+| `hearsay/plugin.py` | The MCP server for other agents |
+| `hearsay/fhir.py`, `plain.py` | The FHIR export and the patient's wording |
+| `hearsay/site.py`, `in_page.js` | The demo with no server |
+| `tests/` | Tests for all of the above |
 
 ## Limits today
 
-- One question only: was a collapse epileptic or not? A single seizure isn't the same as epilepsy, and the two share one label here.
+- Two questions only: was a collapse epileptic, and is this patient allergic to penicillin? A single seizure isn't the same
+  as epilepsy, and the two share one label here. The 60 cases cover epilepsy only.
+- The allergy rules don't separate a mild rash from a severe reaction, or an immediate reaction from a late one.
 - The agents follow a script, and notes are read by word matching unless you choose the AI reader.
-- Each document's type (witness account, video-EEG and so on) is given, not detected.
+- Each document's type (witness account, video-EEG and so on) is given, not detected. An agent that files a letter as a
+  witness account can get "probable" out of it, though never "confirmed" or "ruled out".
+- Agents give their own names, and nothing checks them beyond refusing a clinician's name.
 - Hearsay can show that an agent had read an earlier note, not that it copied it.
 - Only an exact copy is recognised. The same text with a new date, title or author counts as new evidence, so it can ask a
   clinician to look again. It can't undo "confirmed" or "ruled out", but it can strengthen a claim still marked "possible".

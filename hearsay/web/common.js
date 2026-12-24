@@ -1,6 +1,6 @@
-const LABELS = {
-  unknown: ["Not established"], possible: ["Epilepsy", "?"], probable: ["Probably epilepsy"],
-  confirmed: ["Epilepsy"], ruled_out: ["", "", "Epilepsy"],
+const LABELS = {        // plain text, a question mark, struck-out text
+  unknown: () => ["Not established"], possible: (name) => [name, "?"], probable: (name, topic) => [`Probably ${topic}`],
+  confirmed: (name) => [name], ruled_out: (name) => ["", "", name],
 };
 const add = (parent, tag, text = "", cls = "") => {
   const el = parent.appendChild(document.createElement(tag));
@@ -10,8 +10,8 @@ const add = (parent, tag, text = "", cls = "") => {
 };
 const day = (iso) => new Date(iso + "T00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
-function label(cell, status, review) {
-  const [plain, mark, struck] = LABELS[status];
+function label(cell, status, review, topic = "epilepsy") {
+  const [plain, mark, struck] = LABELS[status](topic[0].toUpperCase() + topic.slice(1), topic);
   const el = add(cell, "span", plain, "label");
   if (mark) add(el, "i", mark);
   if (review) el.append(", under review");
@@ -23,10 +23,11 @@ const WORDS = {
 };
 // The first lines of a filed document repeat its title, author and date.
 const words = (text) => text.split("\n\n").slice(1).join("\n\n").trim();
-const why = (patient, topic) => `why.html?${new URLSearchParams({ patient, topic })}`;
+const page = (name, patient, topic) => `${name}.html?${new URLSearchParams({ patient, topic })}`;
 const link = (parent, text, href) => { add(parent, "a", text).href = href; };
 
 async function api(path, body) {
+  if (window.hearsayInPage) return window.hearsayInPage(path, body);      // the demo with no server
   const reply = await fetch(path, body && {
     method: "POST", headers: { "Content-Type": "application/json", "X-Hearsay": "1" }, body: JSON.stringify(body),
   });

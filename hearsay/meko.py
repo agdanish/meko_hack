@@ -17,7 +17,10 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-import httpx
+try:
+    import httpx
+except ImportError:         # the demo that runs inside a web page has no network client and needs none
+    httpx = None
 
 CLOUD_URL = "https://mcp.mekodata.ai/mcp"
 

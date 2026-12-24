@@ -47,6 +47,10 @@ main p { max-width: 70ch; margin: .4rem 0 }
 .decide button { font-weight: 700; cursor: pointer }
 .decide button:hover:enabled { background: var(--ink); color: var(--white) }
 .decide button:disabled { opacity: .5; cursor: default }
+button.plain { font: inherit; color: var(--ink); background: none; border: 0; padding: 0; text-decoration: underline; text-underline-offset: .2em; cursor: pointer }
+.care { background: var(--canary); padding: .8rem 1rem; margin-top: 1.5rem }
+.in-page { background: var(--ink); color: var(--white); padding: .6rem 1.5rem; margin: 0 }
+.in-page button { color: inherit; margin-left: .6rem }
 .note { flex-basis: 100% }
 .note:empty { display: none }
 footer { padding-top: 1.5rem; padding-bottom: 3rem; font-size: .9rem }

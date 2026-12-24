@@ -4,8 +4,8 @@ from .gateway import Document
 PATIENT, TOPIC, CLINICIAN = "P-014", "epilepsy", "dr-menon"
 
 
-def _doc(kind, date, title, author, text, form="", patient=PATIENT):
-    return Document(patient, TOPIC, kind, date, title, author, text, form)
+def _doc(kind, date, title, author, text, form="", patient=PATIENT, topic=TOPIC):
+    return Document(patient, topic, kind, date, title, author, text, form)
 
 
 TRIAGE = _doc("impression", "2026-03-02", "Triage note", "Triage doctor",
@@ -35,8 +35,8 @@ STEPS = [
 ORDER = "levetiracetam"
 
 
-def _for(patient, *steps):
-    return [(who, date, [_doc(*d, patient=patient) for d in docs]) for who, date, docs in steps]
+def _for(patient, *steps, topic=TOPIC):
+    return [(who, date, [_doc(*d, patient=patient, topic=topic) for d in docs]) for who, date, docs in steps]
 
 
 # The clinician screen starts with these. P-014 stops where a ruling is needed.
@@ -65,4 +65,22 @@ WARD = {
                                    "Shaking after giving blood. Possible seizure?", "triage_note")]),
         ("emergency", "2026-05-06", [("restatement", "2026-05-06", "Emergency summary", "Emergency department",
                                       "Seizure after giving blood. Discharged.", "emergency_summary")])),
+    "P-052": _for(
+        "P-052",
+        ("intake", "2026-05-11", [("patient_report", "2026-05-11", "Allergy history", "Ward nurse",
+                                   "Told he had a rash with amoxicillin as a child. Possible penicillin allergy.")]),
+        ("emergency", "2026-05-11", [("restatement", "2026-05-11", "Emergency summary", "Emergency department",
+                                      "Allergic to penicillin.", "emergency_summary")]),
+        ("allergy", "2026-06-24", [("challenge_tolerated", "2026-06-24", "Supervised dose report", "Allergy clinic",
+                                    "Took a full dose of amoxicillin. No reaction in the clinic or over five days. "
+                                    "Not allergic to penicillin.")]),
+        topic="penicillin allergy"),
+    "P-060": _for(
+        "P-060",
+        ("allergy", "2026-02-19", [("challenge_tolerated", "2026-02-19", "Supervised dose report", "Allergy clinic",
+                                    "Took a full dose of amoxicillin with no reaction. Not allergic to penicillin.")]),
+        (CLINICIAN, "2026-02-19", []),
+        ("discharge", "2026-08-03", [("restatement", "2026-08-03", "Care home medicines list", "Care home",
+                                      "Penicillin allergy.", "problem_list")]),
+        topic="penicillin allergy"),
 }

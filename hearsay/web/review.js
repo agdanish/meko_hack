@@ -3,7 +3,7 @@ const main = document.getElementById("main");
 function card(item, clinicians) {
   const box = add(main, "article");
   add(box, "h2", item.patient);
-  label(add(box, "p"), item.status);
+  label(add(box, "p"), item.status, false, item.topic);
   const { ruling } = item;
   if (ruling) {
     add(box, "p", `${ruling.clinician} marked it ${WORDS[ruling.status]} on ${day(ruling.date)}. Newer evidence says to look again.`);
@@ -17,7 +17,7 @@ function card(item, clinicians) {
     if (e.decides) add(row, "strong", ruling ? "New since the ruling" : "Needs your decision");
   });
   decide(box, item, clinicians, item.evidence.map((e) => e.id), load);
-  link(box, `Why does the record say this about ${item.patient}?`, why(item.patient, item.topic));
+  link(box, `Why does the record say this about ${item.patient}?`, page("why", item.patient, item.topic));
 }
 
 async function load() {
@@ -30,7 +30,7 @@ async function load() {
     const list = add(main, "ul", "", "rows");
     settled.forEach((item) => {
       const row = add(list, "li");
-      link(row, item.patient, why(item.patient, item.topic));
+      link(row, item.patient, page("why", item.patient, item.topic));
       row.append(`: ${item.topic} is ${WORDS[item.status]}`);
     });
   }

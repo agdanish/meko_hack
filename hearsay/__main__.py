@@ -1,4 +1,4 @@
-"""python -m hearsay demo | serve | test"""
+"""python -m hearsay demo | serve | test | site"""
 import argparse
 import os
 import sys
@@ -31,7 +31,13 @@ def main() -> int:
     for command in (demo, test):
         command.add_argument("--reader", choices=("words", "ai"), default="words",
                              help="who reads the notes: the word matcher, or an AI model (costs money)")
+    site = commands.add_parser("site", help="build the demo that runs in a web page with no server")
+    site.add_argument("folder", type=Path, help="a new or empty folder")
     args = parser.parse_args()
+    if args.command == "site":
+        from .site import build
+        build(args.folder)
+        return 0
 
     reader = read
     if getattr(args, "reader", "") == "ai":

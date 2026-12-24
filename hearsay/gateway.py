@@ -82,6 +82,16 @@ class Record:
         return rules.unsettled(list(self.evidence.values()), self.ruling)
 
     @property
+    def raised(self) -> bool:
+        """Someone has said the patient has it, or a document is on file that no agent has reported on.
+
+        A claim with nothing behind it adds nothing to the status, but it isn't the same as silence.
+        """
+        cited = {i for c in self.claims for i in c["cites"]}
+        return any(c["said"] != RULED_OUT for c in self.claims) or any(
+            e.strength.supports != UNKNOWN or e.id not in cited for e in self.evidence.values())
+
+    @property
     def voices(self) -> int:
         """Agents who said it was at least probable, whatever they based it on."""
         return len({c["agent"] for c in self.claims if RANK.get(c["said"], 0) >= RANK[PROBABLE]})
@@ -167,22 +177,40 @@ class Gateway:
         return " ".join(r["said_as"] for r in lessons if r["form"] == form)
 
     def check_order(self, agent: str, patient: str, topic: str, order: str, emergency: bool = False) -> dict:
-        """Does the record support an order that relies on this diagnosis?
+        """Does the record support an order that relies on this diagnosis, or on its absence?
+
+        "Ask first" for a drug that treats epilepsy means that epilepsy isn't established. For
+        penicillin it means that an allergy hasn't been ruled out, however weak the claim is.
 
         Never a veto: the prescriber decides. In an emergency it doesn't even ask first.
         """
         self._agent(agent)
+        risky, fine = topic in rules.UNSAFE_IF_TRUE, False
         try:
             record = self.record(patient, topic, agent)
             status, review = record.status, record.under_review
+            if risky:
+                review = bool(record.waiting)
+                fine = not review and (status == RULED_OUT or status == UNKNOWN and not record.raised)
+            else:
+                fine = not review and RANK.get(status, 0) >= RANK[PROBABLE]
             known = f"{topic.capitalize()} is {WORDS[status]} for {patient}"
             if review:
-                known += ", but evidence against it is waiting for a clinician"
+                known += ", but evidence is waiting for a clinician" if risky else (
+                    ", but evidence against it is waiting for a clinician")
+            elif risky and status == UNKNOWN:
+                known = (f"Someone has written {topic} for {patient}, without evidence. That doesn't make it safe"
+                         if record.raised else f"No {topic} is on file for {patient}. That isn't proof there is none")
         except (MekoError, IncompleteRecord) as problem:
             status, review, known = UNKNOWN, False, f"The record couldn't be read ({problem})"
-        if emergency:
+        if emergency and risky and not fine:
+            outcome, reason = "go_ahead_emergency", (f"Hearsay doesn't block emergency treatment, but tell the "
+                                                     f"prescriber now: {known[:1].lower() + known[1:]}.")
+        elif emergency:
             outcome, reason = "go_ahead_emergency", f"Emergency treatment doesn't wait. For review afterwards: {known}."
-        elif RANK.get(status, 0) >= RANK[PROBABLE] and not review:
+        elif fine and risky and status == UNKNOWN:
+            outcome, reason = "nothing_on_file", f"{known}. Ask the patient, as always."
+        elif fine:
             outcome, reason = "supported", f"{known}. The prescriber signs as usual."
         else:
             outcome, reason = "ask_first", f"{known}. Check with the prescriber before giving {order}."
@@ -260,6 +288,7 @@ class Gateway:
                           "caution": c.get("caution", ""), "cites": [self._describe(e) for e in cites],
                           "had_read": [i for i in c["had_read"] if i.startswith("C-")]})
         return {"patient": patient, "topic": topic, "status": record.status, "waiting": bool(record.waiting),
+                "raised": record.raised,
                 "voices": record.voices, "sources": record.sources,
                 "steps": steps + [{"step": "ruling", **r} for r in rulings],
                 "evidence": [{**self._describe(e), "text": self.text(reader, patient, topic, e.id, record)}

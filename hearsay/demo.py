@@ -64,11 +64,12 @@ def fill(g: Gateway, ward: dict, reader=read) -> None:
     """Take each patient through their notes, so that the clinician screen has something to show."""
     earlier: dict = {}
     for patient, steps in ward.items():
+        topic = steps[0][2][0].topic
         for agent, date, docs in steps:
             if agent == s.CLINICIAN:
-                g.rule(agent, patient, s.TOPIC, RULED_OUT, date)
+                g.rule(agent, patient, topic, RULED_OUT, date)
             else:
-                act(g, agent, patient, s.TOPIC, date, docs, reader, earlier)
+                act(g, agent, patient, topic, date, docs, reader, earlier)
 
 
 def run(mode: str, meko=None, key: str = "demo-only", pack: str = "hearsay-demo", reader=read) -> list[dict]:

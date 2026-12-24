@@ -4,9 +4,9 @@ A claim about a patient ("epilepsy") has a status. The rule is that a status may
 never be stronger than the evidence cited for it, and that a clinician's ruling
 stands until evidence they have not already seen turns up.
 
-EVIDENCE is illustrative and covers one question only: was a collapse an
-epileptic seizure or something else? It must be reviewed by a clinician before
-anyone relies on it.
+EVIDENCE is illustrative and covers two questions: was a collapse an epileptic
+seizure, and is this patient allergic to penicillin? It must be reviewed by a
+clinician before anyone relies on it.
 """
 from __future__ import annotations
 
@@ -38,13 +38,31 @@ EVIDENCE: dict[str, dict[str, Strength]] = {
         # Letters, summaries and problem lists repeat what someone else wrote.
         "restatement": Strength("a document that repeats an earlier note"),
     },
+    "penicillin allergy": {
+        "patient_report": Strength("a patient's own account of a past reaction", POSSIBLE),
+        "recorded_reaction": Strength("a reaction that a clinician saw and recorded at the time", PROBABLE),
+        "skin_test_positive": Strength("a positive penicillin skin test", PROBABLE),
+        "challenge_reaction": Strength("an allergic reaction to a supervised dose of penicillin", CONFIRMED),
+        "challenge_tolerated": Strength("a supervised dose of penicillin taken without a reaction", refutes=True),
+        # The usual next step after a negative skin test is a supervised dose, so alone it settles nothing.
+        "skin_test_negative": Strength("a negative penicillin skin test"),
+        "side_effect": Strength("a known side effect, such as an upset stomach"),
+        "family_history": Strength("a relative's allergy"),
+        "restatement": Strength("a document that repeats an earlier note"),
+    },
 }
 
+# Most drug orders rely on a diagnosis being true. Giving penicillin relies on this one being false.
+UNSAFE_IF_TRUE = {"penicillin allergy"}
+
 # What would move a weak claim forward, best first.
-WANTED = {"epilepsy": (("video_eeg_epileptic", "video_eeg_not_epileptic"), ("witness_account",))}
+WANTED = {"epilepsy": (("video_eeg_epileptic", "video_eeg_not_epileptic"), ("witness_account",)),
+          "penicillin allergy": (("challenge_reaction", "challenge_tolerated"), ("recorded_reaction",))}
 ASK = {
     "video_eeg_epileptic": "video-EEG monitoring (ask neurology)",
     "witness_account": "a first-hand account from someone who saw the collapse",
+    "challenge_reaction": "allergy testing (ask an allergy clinic)",
+    "recorded_reaction": "the original record of the reaction",
 }
 
 # What sort of document something is. Lessons are kept about these and never about a patient, so

@@ -8,7 +8,8 @@ from fastapi.testclient import TestClient
 
 from hearsay import scenario
 from hearsay.ai_reader import AIReader, ReaderDown
-from hearsay.app import make_app, offline_ward
+from hearsay.app import make_app
+from hearsay.desk import offline_ward
 from hearsay.cases import CASES
 from hearsay.demo import run
 from hearsay.gateway import Document, Gateway
@@ -41,10 +42,11 @@ def ruling(patient, status, read, clinician=DR):
 
 def test_the_queue_holds_only_what_needs_a_decision(web):
     ward = web.get("/api/ward").json()
-    assert [w["patient"] for w in ward["waiting"]] == ["P-014", "P-021", "P-033"]
-    assert [w["patient"] for w in ward["settled"]] == ["P-040"]
+    assert [w["patient"] for w in ward["waiting"]] == ["P-014", "P-021", "P-033", "P-052"]
+    assert [w["patient"] for w in ward["settled"]] == ["P-040", "P-060"]
     decides = {w["patient"]: [e["title"] for e in w["evidence"] if e["decides"]] for w in ward["waiting"]}
-    assert decides == {"P-014": ["Video-EEG report"], "P-021": ["Routine EEG report"], "P-033": ["Video-EEG report"]}
+    assert decides == {"P-014": ["Video-EEG report"], "P-021": ["Routine EEG report"], "P-033": ["Video-EEG report"],
+                       "P-052": ["Supervised dose report"]}
     assert "no seizure activity" in ward["waiting"][0]["evidence"][-1]["text"]
 
 
