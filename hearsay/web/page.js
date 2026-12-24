@@ -1,23 +1,3 @@
-const LABELS = {
-  unknown: ["Not established"], possible: ["Epilepsy", "?"], probable: ["Probably epilepsy"],
-  confirmed: ["Epilepsy"], ruled_out: ["", "", "Epilepsy"],
-};
-const add = (parent, tag, text = "", cls = "") => {
-  const el = parent.appendChild(document.createElement(tag));
-  el.textContent = text;
-  if (cls) el.className = cls;
-  return el;
-};
-const day = (iso) => new Date(iso + "T00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
-
-function label(cell, status, review) {
-  const [plain, mark, struck] = LABELS[status];
-  const el = add(cell, "span", plain, "label");
-  if (mark) add(el, "i", mark);
-  if (review) el.append(", under review");
-  if (struck) { add(el, "s", struck); el.append(" ruled out"); }
-}
-
 function draw({ modes, runs }) {
   const [head, body] = [document.querySelector("thead tr"), document.querySelector("tbody")];
   const names = Object.keys(modes);
@@ -47,7 +27,6 @@ function draw({ modes, runs }) {
   });
 }
 
-fetch("api/comparison")
-  .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+api("api/comparison")
   .then(draw)
   .catch(() => { document.querySelector("tbody td").textContent = "The comparison didn’t load. Check that the server is still running, then reload this page."; });

@@ -10,7 +10,7 @@ Hearsay keeps uncertainty honest when several AI agents share one patient record
 | Phase | What it delivers | Status |
 |---|---|---|
 | [1. The rule](#phase-1-the-rule) | Certainty rule, Meko gateway, five scripted agents, comparison page | **Built.** Tested offline, not yet on a real Meko account |
-| [2. The proof](#phase-2-the-proof) | Live Meko, AI agents, clinician screens, shared lessons, 60-case test | Planned |
+| [2. The proof](#phase-2-the-proof) | Live Meko, AI agents, clinician screens, shared lessons, 60-case test | **In progress.** Four of seven parts done. The AI reader is written but hasn't read a real note yet |
 | [3. The reach](#phase-3-the-reach) | Standard medical codes, plug-in for other agents, patient view, second condition | Planned |
 
 [The problem](#the-problem) · [How it works](#how-it-works) · [Run it](#run-it) · [How it uses Meko](#how-it-uses-meko) · [The code](#the-code) · [Limits](#limits-today)
@@ -98,41 +98,62 @@ This is one scripted case that shows how the rule behaves. It isn't a measuremen
 
 ## Phase 2: the proof
 
-**Status: planned.** Nothing in this section exists yet.
+**Status: in progress.**
 
-1. **Live Meko.** Run the phase 1 demo on a real account and fix whatever behaves differently there.
-2. **AI agents.** Replace the script and the word matcher with an AI model that reads each note. The rule stays plain
-   code, so a model's mistake still has to get past the evidence.
-3. **Clinician screen.** A queue of claims that need a decision, with the evidence beside each one and buttons to
-   confirm, rule out or reopen.
-4. **"Why does my record say this?"** One page per claim: who first wrote it, who repeated it, what evidence exists
-   and who ruled on it.
-5. **Lessons shared across patients.** Hearsay notices where question marks get lost, such as "discharge summaries
-   often drop the word *possible*". It saves the lesson to Meko's collective memory without patient details, and
-   every agent then checks that kind of note more carefully.
-6. **A 60-case test**, described below.
-7. **A clinician's review** of the evidence rules and the cases.
+- [ ] **Live Meko.** Run the demo on a real account and fix whatever behaves differently there.
+- [ ] **AI agents.** An AI model (Claude) reads each note in place of the word matcher. It must quote the words it relied
+  on, and the rule is still plain code, so a model's mistake has to get past the evidence. Written and tested against
+  simulated answers only: it hasn't read a note with the real model yet. The agents' other steps are still scripted.
+- [x] **Clinician screen.** The decisions that are waiting, with the documents beside each one and buttons to confirm,
+  rule out or reopen. A ruling covers only the documents that were on the screen.
+- [x] **"Why does my record say this?"** One page per claim: who first wrote it, who repeated it, what evidence exists
+  and who ruled on it.
+- [x] **Lessons shared across patients.** When the same sort of document has overstated things for two patients, such as
+  emergency summaries that drop the word *possible*, Hearsay saves that to Meko's collective memory. The lesson names
+  the sort of document and nothing about a patient. Later claims from that sort of document carry a warning, and the
+  AI reader is told to look twice.
+- [x] **A 60-case test**, below.
+- [ ] **A clinician's review** of the evidence rules and the cases.
+
+![The decisions page: each waiting patient, their documents, and buttons to confirm, rule out or reopen.](docs/decisions.png)
 
 ### The 60-case test
 
-The cases will be invented and will include awkward wording: "seizure disorder", "fits", "no history of epilepsy",
-"mother has epilepsy". The same cases go through four setups:
+60 invented cases, 148 notes, with awkward wording such as "seizure disorder", "fits", "no history of epilepsy" and
+"mother has epilepsy". The same cases go through four setups. Run it with `python -m hearsay test`.
 
-| Setup | Why it's there |
-|---|---|
-| No check | Shows how far a guess spreads |
-| Two agents agree | A common way to decide what to trust |
-| A person reviews every claim | The safest option, and the most work |
-| Hearsay | |
+These results use the word matcher:
 
-| Measure | Goal |
-|---|---|
-| False certainty stopped | Close to a person reviewing everything |
-| True diagnoses wrongly held back | As few as possible, with every one listed |
-| Claims sent to a person | Far fewer than reviewing everything |
-| Notes misread by the AI model | Reported, not hidden |
+| Setup | Record too sure | True diagnosis held back | Claims sent to a person |
+|---|---|---|---|
+| No check | 38 of 60 | 6 of 23 | 0 |
+| Two agents agree | 30 of 60 | 19 of 23 | 0 |
+| A person reviews every claim | 0 of 60 | 0 of 23 | 137 |
+| Hearsay | 3 of 60 | 3 of 23 | 24 |
 
-Results will go here, including the cases Hearsay gets wrong.
+"Too sure" means the record ends up claiming more than it should, or rules out something that wasn't ruled out.
+
+**Read these numbers with care:**
+
+- The cases and their right answers were written alongside the rule, not by a clinician. They show how the rule behaves,
+  not how accurate it would be in a hospital.
+- "A person reviews every claim" is perfect because the test assumes that person is always right. Hearsay gets the same
+  perfect person for the claims it sends. The first two setups never ask anyone.
+- The word matcher misread 17 of the 148 notes, for example "Works for an epilepsy charity". It wasn't tuned
+  to the test afterwards.
+
+The cases Hearsay gets wrong, all from the eight written to be hard:
+
+| Case | The record says | It should say | Why |
+|---|---|---|---|
+| F1 | Not established | Confirmed | The proof is at another hospital and only a letter mentions it |
+| F2 | Not established | Confirmed | Ten years of treatment, but no original evidence on file |
+| F3 | Probable | Possible | The witness describes what sounds like a faint, and any witness account counts the same |
+| F4 | Probable | Possible | The word matcher read "epilepsy is unlikely" as epilepsy, and a doubtful EEG backed it |
+| F6 | Possible | Probable | The word matcher doesn't know the word "fits" |
+| F7 | Probable | Possible | Second-hand talk was filed as a witness account |
+
+F1 and F2 matter most: a true, long-standing diagnosis looks unproven until someone files the original evidence.
 
 ## Phase 3: the reach
 
@@ -153,22 +174,38 @@ Left out on purpose: a chatbot, diagnosis prediction, and real patient data.
 Needs Python 3.11 or newer. No account or API key.
 
 ```sh
-git clone --branch phase-1 https://github.com/agdanish/meko_hack
+git clone https://github.com/agdanish/meko_hack
 cd meko_hack
 python -m venv .venv
 .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m hearsay serve              # then open http://127.0.0.1:8000
-.venv/bin/python -m hearsay demo               # the same thing in the terminal
+.venv/bin/python -m hearsay demo               # the comparison in the terminal
+.venv/bin/python -m hearsay test               # the 60 cases
 .venv/bin/python -m pytest
 ```
 
 On Windows, use `.venv\Scripts\` in place of `.venv/bin/`.
+
+The server has the comparison, the clinician screen (Decisions) and a "why" page for each patient. It starts with four
+invented patients, and rulings last until it stops.
+
+### With an AI reader
+
+```sh
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+.venv/bin/python -m hearsay demo --reader ai
+.venv/bin/python -m hearsay test --reader ai
+```
+
+This costs money: the test makes 114 short requests to Claude Opus 5.6, one per different note. That model keeps
+requests for 30 days, so use invented notes only.
 
 ### On Meko
 
 ```sh
 cp .env.example .env        # add your Meko API key and a long random signing key
 .venv/bin/python -m hearsay demo --live
+.venv/bin/python -m hearsay serve --live        # the clinician screen on the same records
 ```
 
 One run uses about 7 memory searches and 9 conversation turns, and prints the exact count. The free plan's allowance
@@ -180,7 +217,7 @@ doesn't renew, so use the offline demo for everyday work. To use a Meko you run 
 
 | Meko feature | What Hearsay keeps there | Phase |
 |---|---|---|
-| Artifacts | Each original document. Its content hash gives its evidence id. | 1 |
+| Artifacts | Each original document. Its content hash gives its evidence id, and is checked again when a person reads it. | 1, 2 |
 | Memories | Every claim, with its evidence and what the agent had already read | 1 |
 | Collective memory (`memory_promote`) | Clinicians' rulings, so that every agent sees them | 1 |
 | Memory search | What each agent recalls before it acts | 1 |
@@ -201,21 +238,22 @@ Python, FastAPI, Meko over MCP, and plain HTML, CSS and JavaScript.
 | `hearsay/rules.py` | The certainty rule and the evidence table. Plain code, no AI. |
 | `hearsay/gateway.py` | The only door to Meko |
 | `hearsay/meko.py` | Hosted Meko over MCP, and the offline stand-in |
-| `hearsay/reader.py` | Reads a status from a sentence |
-| `hearsay/scenario.py`, `demo.py` | The invented patient and the three-way comparison |
-| `hearsay/app.py`, `web/` | The comparison page |
-| `tests/` | Rule, gateway and Meko client tests |
+| `hearsay/reader.py`, `ai_reader.py` | Read a status from a note, by word matching or with an AI model |
+| `hearsay/scenario.py`, `demo.py` | The invented patients and the three-way comparison |
+| `hearsay/cases.py`, `trial.py` | The 60 cases and the four-way test |
+| `hearsay/app.py`, `web/` | The comparison, clinician and "why" pages |
+| `tests/` | Rule, gateway, Meko client, AI reader, page and 60-case tests |
 
 ## Limits today
 
 - One question only: was a collapse epileptic or not? A single seizure isn't the same as epilepsy, and the two share one label here.
-- The agents follow a script, and notes are read by word matching rather than an AI model.
+- The agents follow a script, and notes are read by word matching unless you choose the AI reader.
 - Each document's type (witness account, video-EEG and so on) is given, not detected.
 - Hearsay can show that an agent had read an earlier note, not that it copied it.
 - Only an exact copy is recognised. The same text with a new date, title or author counts as new evidence, so it can ask a
   clinician to look again. It can't undo "confirmed" or "ruled out", but it can strengthen a claim still marked "possible".
 - If Meko is slow rather than down, an order check can take a minute or more, even in an emergency.
-- Clinicians are checked against a list of names. There is no login.
+- Clinicians are checked against a list of names. There is no login, so the server only answers this computer.
 - Two rulings made at the same moment could get the same number.
 - Use in a real hospital would need clinical testing, privacy and security work, and regulatory approval.
 

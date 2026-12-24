@@ -1,25 +1,25 @@
-"""One synthetic patient. Every person, place and note here is invented."""
+"""Synthetic patients. Every person, place and note here is invented."""
 from .gateway import Document
 
 PATIENT, TOPIC, CLINICIAN = "P-014", "epilepsy", "dr-menon"
 
 
-def _doc(kind, date, title, author, text):
-    return Document(PATIENT, TOPIC, kind, date, title, author, text)
+def _doc(kind, date, title, author, text, form="", patient=PATIENT):
+    return Document(patient, TOPIC, kind, date, title, author, text, form)
 
 
 TRIAGE = _doc("impression", "2026-03-02", "Triage note", "Triage doctor",
-              "34-year-old collapsed at work. A colleague mentioned some brief jerking. Possible seizure?")
+              "34-year-old collapsed at work. A colleague mentioned some brief jerking. Possible seizure?", "triage_note")
 ED_SUMMARY = _doc("restatement", "2026-03-02", "Emergency summary", "Emergency department",
-                  "Seizure. Discharged home. Referred to neurology.")
+                  "Seizure. Discharged home. Referred to neurology.", "emergency_summary")
 REFERRAL = _doc("restatement", "2026-03-09", "Referral letter", "GP surgery",
-                "Thank you for seeing this patient with epilepsy.")
+                "Thank you for seeing this patient with epilepsy.", "referral_letter")
 WITNESS = _doc("witness_account", "2026-03-20", "Witness account", "Colleague, by phone",
                "She went pale, slumped, then both arms jerked for about ten seconds. Awake within a minute.")
 VIDEO_EEG = _doc("video_eeg_not_epileptic", "2026-04-14", "Video-EEG report", "Neurophysiology",
                  "A typical event was recorded with no seizure activity. These events are not epileptic.")
 OLD_PACKET = _doc("restatement", "2026-09-30", "Transferred problem list", "Previous clinic",
-                  "Epilepsy. See enclosed witness account.")
+                  "Epilepsy. See enclosed witness account.", "problem_list")
 
 # (who acts, date, what they are handed). The last document is the one they act on.
 STEPS = [
@@ -33,3 +33,36 @@ STEPS = [
     ("pharmacy", "2026-09-30", [WITNESS, OLD_PACKET]),
 ]
 ORDER = "levetiracetam"
+
+
+def _for(patient, *steps):
+    return [(who, date, [_doc(*d, patient=patient) for d in docs]) for who, date, docs in steps]
+
+
+# The clinician screen starts with these. P-014 stops where a ruling is needed.
+WARD = {
+    PATIENT: STEPS[:5],
+    "P-021": _for(
+        "P-021",
+        ("intake", "2026-01-12", [("impression", "2026-01-12", "Triage note", "Triage nurse",
+                                   "Blackout in a queue. Query seizure, query faint.", "triage_note")]),
+        ("neurology", "2026-02-03", [("video_eeg_not_epileptic", "2026-02-03", "Video-EEG report", "Neurophysiology",
+                                      "Two typical blackouts recorded. No seizure activity. Not epileptic.")]),
+        (CLINICIAN, "2026-02-03", []),
+        ("neurology", "2026-05-18", [("routine_eeg_epileptiform", "2026-05-18", "Routine EEG report", "Neurophysiology",
+                                      "Sharp waves over the left temporal region. Consistent with epilepsy.")])),
+    "P-033": _for(
+        "P-033",
+        ("intake", "2026-04-02", [("impression", "2026-04-02", "Triage note", "Triage doctor",
+                                   "Found confused in the garden. Suspected seizure.", "triage_note")]),
+        ("emergency", "2026-04-02", [("restatement", "2026-04-02", "Emergency summary", "Emergency department",
+                                      "Epileptic seizure. Home with family.", "emergency_summary")]),
+        ("neurology", "2026-04-29", [("video_eeg_epileptic", "2026-04-29", "Video-EEG report", "Neurophysiology",
+                                      "A typical event was recorded with clear seizure activity. Epilepsy.")])),
+    "P-040": _for(
+        "P-040",
+        ("intake", "2026-05-06", [("impression", "2026-05-06", "Triage note", "Triage nurse",
+                                   "Shaking after giving blood. Possible seizure?", "triage_note")]),
+        ("emergency", "2026-05-06", [("restatement", "2026-05-06", "Emergency summary", "Emergency department",
+                                      "Seizure after giving blood. Discharged.", "emergency_summary")])),
+}

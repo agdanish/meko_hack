@@ -7,7 +7,9 @@ body { margin: 0; background: var(--desk); color: var(--ink); font: 1rem/1.5 Atk
 header, main, footer { max-width: 72rem; margin: auto; padding: 0 1.5rem }
 header { padding-top: 2.5rem; padding-bottom: 2rem }
 header p { max-width: 62ch; margin: 0 }
-.name { font-weight: 700 }
+nav { display: flex; gap: 1.25rem }
+a { color: inherit; text-underline-offset: .2em }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px }
 h1 { font-size: clamp(1.9rem, 5vw, 3.2rem); line-height: 1.1; margin: .4rem 0 1rem; max-width: 18ch; letter-spacing: -.02em }
 table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed }
 th, td { text-align: left; vertical-align: top; padding: .9rem 1rem; border-bottom: 1px solid var(--line) }
@@ -25,6 +27,28 @@ tbody th q { margin-top: .3rem }
 .changed .label { box-shadow: inset 3px 0 var(--ink); padding-left: .6rem }
 .order th, .order td { border-bottom: 0; border-top: 2px solid var(--ink) }
 .bad .label { color: var(--red) }
+h2 { font-size: 1.35rem; margin: 2.2rem 0 .6rem }
+article { background: var(--white); padding: 1.4rem 1.5rem; margin-bottom: 1.5rem }
+article h2 { margin-top: 0 }
+main p { max-width: 70ch; margin: .4rem 0 }
+.evidence, .steps { list-style: none; margin: 1rem 0; padding: 0 }
+.evidence li, .steps li { border-top: 1px solid var(--line); padding: .8rem 0 }
+.evidence b, .evidence span, .evidence q, .evidence strong, .steps b, .steps span { display: block }
+.evidence span, .steps span { color: var(--soft); font-size: .9rem }
+.evidence q { margin-top: .3rem; max-width: 70ch }
+.evidence .decides { background: var(--canary); padding-left: 1rem; padding-right: 1rem }
+.evidence strong { margin-top: .4rem }
+.rows { padding-left: 1.2rem }
+.steps .repeat { background: var(--pink); padding-left: 1rem; padding-right: 1rem }
+.steps .ruling { background: var(--white); padding-left: 1rem; padding-right: 1rem }
+.decide { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem; margin: 1rem 0 }
+.decide label { flex-basis: 100% }
+.decide button, .decide select { font: inherit; color: var(--ink); background: var(--white); border: 2px solid var(--ink); padding: .5rem .9rem }
+.decide button { font-weight: 700; cursor: pointer }
+.decide button:hover:enabled { background: var(--ink); color: var(--white) }
+.decide button:disabled { opacity: .5; cursor: default }
+.note { flex-basis: 100% }
+.note:empty { display: none }
 footer { padding-top: 1.5rem; padding-bottom: 3rem; font-size: .9rem }
 footer p { max-width: 75ch }
 @media (max-width: 46rem) {

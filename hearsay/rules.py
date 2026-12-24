@@ -47,6 +47,12 @@ ASK = {
     "witness_account": "a first-hand account from someone who saw the collapse",
 }
 
+# What sort of document something is. Lessons are kept about these and never about a patient, so
+# this is a fixed list and not free text.
+FORMS = {"triage_note": "triage notes", "emergency_summary": "emergency summaries",
+         "referral_letter": "referral letters", "discharge_summary": "discharge summaries",
+         "clinic_letter": "clinic letters", "problem_list": "problem lists"}
+
 
 @dataclass(frozen=True)
 class Evidence:
@@ -56,6 +62,7 @@ class Evidence:
     kind: str
     date: str
     title: str = ""
+    form: str = ""
 
     @property
     def strength(self) -> Strength:
@@ -144,19 +151,24 @@ def judge(proposed: str, topic: str, cited: list[Evidence], on_file: list[Eviden
     return Verdict("held" if allowed == UNKNOWN else "lowered", allowed, f"{why} That can't make it {proposed}.", ask)
 
 
+def unsettled(on_file: list[Evidence], ruling: Ruling | None) -> list[Evidence]:
+    """Evidence strong enough that a clinician should decide, and that no ruling has covered yet."""
+    fresh = [e for e in on_file if not ruling or e.id not in ruling.considered]
+    if ruling and ruling.status == RULED_OUT:
+        return [e for e in fresh if RANK[e.strength.supports] >= RANK[PROBABLE]]
+    if ruling and ruling.status == CONFIRMED:
+        return [e for e in fresh if e.strength.refutes]
+    return [e for e in fresh if e.strength.refutes or e.strength.supports == CONFIRMED]
+
+
 def _judge_against_ruling(proposed: str, on_file: list[Evidence], ruling: Ruling) -> Verdict:
     said = f"{_cap(ruling.status.replace('_', ' '))} by {ruling.clinician} on {ruling.date}"
     if proposed == ruling.status:
         return Verdict("accepted", ruling.status, f"{said}.")
-    fresh = [e for e in on_file if e.id not in ruling.considered]
-    if ruling.status == RULED_OUT:
-        matters = [e for e in fresh if RANK[e.strength.supports] >= RANK[PROBABLE]]
-    else:
-        matters = [e for e in fresh if e.strength.refutes]
-    if matters:
+    if matters := unsettled(on_file, ruling):
         return Verdict("needs_clinician", ruling.status,
                        f"{said}, but there is new evidence: {_names(matters)}. A clinician should look again.")
-    if fresh:
+    if fresh := [e for e in on_file if e.id not in ruling.considered]:
         return Verdict("held", ruling.status,
                        f"{said}. What has arrived since isn't strong enough to reopen it: {_names(fresh)}.")
     return Verdict("held", ruling.status, f"{said}, and there is no new evidence.")

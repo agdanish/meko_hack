@@ -47,18 +47,42 @@ class Votes:
         return (CONFIRMED if side == "yes" else side), f"The majority wins: {tally}."
 
 
-def run(mode: str, meko=None, key: str = "demo-only", pack: str = "hearsay-demo") -> list[dict]:
+def act(g: Gateway, agent: str, patient: str, topic: str, date: str, docs: list, reader, earlier: dict) -> dict | None:
+    """One agent's turn: remember, file what it was handed, read the last document, propose."""
+    g.recall(agent, patient, topic)
+    cites = [g.file(agent, d) for d in docs]
+    last = docs[-1]
+    # A document that names no diagnosis is new evidence for what the agent already thought.
+    said = reader(last.text, topic, g.caution(agent, patient, topic, last.form)) or earlier.get((agent, patient))
+    if not said:
+        return None
+    earlier[agent, patient] = said
+    return g.propose(agent, patient, topic, said, cites, date)
+
+
+def fill(g: Gateway, ward: dict, reader=read) -> None:
+    """Take each patient through their notes, so that the clinician screen has something to show."""
+    earlier: dict = {}
+    for patient, steps in ward.items():
+        for agent, date, docs in steps:
+            if agent == s.CLINICIAN:
+                g.rule(agent, patient, s.TOPIC, RULED_OUT, date)
+            else:
+                act(g, agent, patient, s.TOPIC, date, docs, reader, earlier)
+
+
+def run(mode: str, meko=None, key: str = "demo-only", pack: str = "hearsay-demo", reader=read) -> list[dict]:
     if mode not in MODES:
         raise ValueError(f"unknown mode {mode!r}")
     if meko and mode != "hearsay":
         raise ValueError("only the hearsay mode runs on hosted Meko")
-    return _run_votes() if mode == "votes" else _run_gateway(mode == "hearsay", meko, key, pack)
+    return _run_votes(reader) if mode == "votes" else _run_gateway(mode == "hearsay", meko, key, pack, reader)
 
 
-def _run_votes() -> list[dict]:
+def _run_votes(reader) -> list[dict]:
     votes, out = Votes(OfflineMeko()), []
     for agent, date, docs in s.STEPS:
-        said = read(docs[-1].text) if docs else RULED_OUT
+        said = reader(docs[-1].text) if docs else RULED_OUT
         if said:
             votes.say(agent, said, docs[-1].text if docs else "Clinician's ruling")
         status, why = votes.status()
@@ -70,7 +94,7 @@ def _run_votes() -> list[dict]:
     return out
 
 
-def _run_gateway(shared: bool, meko, key: str, pack: str) -> list[dict]:
+def _run_gateway(shared: bool, meko, key: str, pack: str, reader) -> list[dict]:
     gates: dict[str, Gateway] = {}
     common = meko or OfflineMeko()
 
@@ -91,15 +115,11 @@ def _run_gateway(shared: bool, meko, key: str, pack: str) -> list[dict]:
                              + (" Every agent can now see this." if shared else " Only neurology's memory has this."),
                              outcome="ruling"))
             continue
-        memory = g.recall(agent, s.PATIENT, s.TOPIC)
-        cites = [g.file(agent, d) for d in docs]
-        # A document that names no diagnosis is new evidence for what the agent already thought.
-        said = earlier[agent] = read(docs[-1].text) or earlier[agent]
-        claim = g.propose(agent, s.PATIENT, s.TOPIC, said, cites, date)
+        claim = act(g, agent, s.PATIENT, s.TOPIC, date, docs, reader, earlier)
         now = g.record(s.PATIENT, s.TOPIC, agent)
-        out.append(_step(agent, date, docs, said, now.status, claim["reason"], outcome=claim["outcome"],
-                         missing=list(claim["missing"]), voices=now.voices, sources=now.sources,
-                         recalled=len(memory["notes"]), review=now.under_review))
+        more = {"outcome": claim["outcome"], "missing": list(claim["missing"])} if claim else {}
+        out.append(_step(agent, date, docs, claim and claim["said"], now.status,
+                         claim["reason"] if claim else "Filed. It names no diagnosis.", review=now.under_review, **more))
     check = gate("pharmacy").check_order("pharmacy", s.PATIENT, s.TOPIC, s.ORDER)
     out.append(_order(check["outcome"], check["status"], check["reason"]))
     return out

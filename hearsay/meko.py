@@ -213,3 +213,10 @@ class OfflineMeko:
         self._pack(tool, a)["files"].setdefault(key, (a["filename"], a["content_type"], raw))
         return {"artifact_id": key[:32], "content_hash": key, "filename": a["filename"],
                 "content_type": a["content_type"], "size_bytes": len(raw), "stored_in": "db"}
+
+    def _artifact_get(self, tool: str, a: dict) -> dict:
+        kept = self._pack(tool, a)["files"].get(a["content_hash"])
+        if not kept:
+            raise MekoError(tool, "ARTIFACT_NOT_FOUND")
+        return {"content_hash": a["content_hash"], "filename": kept[0], "content_type": kept[1],
+                "content_base64": base64.b64encode(kept[2]).decode()}

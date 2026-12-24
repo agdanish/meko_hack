@@ -10,6 +10,11 @@ import re
 
 from .rules import CONFIRMED, POSSIBLE, PROBABLE, RULED_OUT
 
+
+class UnreadableNote(RuntimeError):
+    """A reader gave no usable answer about a note. Never treated as a status."""
+
+
 TERMS = {"epilepsy": r"epilep(?:sy|tic)|seizures?(?: disorder)?"}
 FAMILY = re.compile(r"\b(family history|FHx?|mother|father|sister|brother|aunt|uncle|cousin|son|daughter)\b", re.I)
 NEGATED = (r"\b(?:no|not|denies|without|never had|ruled out|excludes?d?)\b(?:\s+[\w-]+){{0,4}}\s+(?:{t})"
@@ -19,10 +24,11 @@ UNSURE = re.compile(r"\?|\b(possible|possibly|query|suspected|suspicion|suspect|
 LIKELY = re.compile(r"\b(probable|probably|likely|consistent with|suggestive of)\b", re.I)
 
 
-def read(text: str, topic: str = "epilepsy") -> str | None:
+def read(text: str, topic: str = "epilepsy", caution: str = "") -> str | None:
     """The status this text asserts about the patient, or None if it says nothing.
 
     When sentences disagree, the last one wins: conclusions come at the end of a note.
+    `caution` is for readers that can use advice; a word-matcher can't.
     """
     term = TERMS[topic]
     found = None
