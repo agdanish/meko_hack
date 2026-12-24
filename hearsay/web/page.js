@@ -1,5 +1,5 @@
 const LABELS = {
-  unknown: ["Nothing yet"], possible: ["Epilepsy", "?"], probable: ["Probably epilepsy"],
+  unknown: ["Not established"], possible: ["Epilepsy", "?"], probable: ["Probably epilepsy"],
   confirmed: ["Epilepsy"], ruled_out: ["", "", "Epilepsy"],
 };
 const add = (parent, tag, text = "", cls = "") => {

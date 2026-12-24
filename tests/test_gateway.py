@@ -50,6 +50,27 @@ def test_the_same_document_sent_again_is_not_new_evidence(meko):
     assert g.file("discharge", doc("witness_account", "arms jerked")) == witness
 
 
+def test_a_retyped_copy_cannot_undo_a_ruling(meko):
+    g = gate(meko)
+    witness, _ = rule_out(g)
+    copy = g.file("discharge", Document("P1", "epilepsy", "witness_account", "2026-09-01", "Copy", "x", "arms jerked"))
+    claim = g.propose("discharge", "P1", "epilepsy", "confirmed", [copy], "2026-09-01")
+    assert copy != witness and (claim["outcome"], claim["status"]) == ("needs_clinician", "ruled_out")
+    assert g.check_order("pharmacy", "P1", "epilepsy", "drug")["outcome"] == "ask_first"
+
+
+def test_a_repeated_guess_adds_nothing_but_does_not_erase_the_original(meko):
+    g = gate(meko)
+    copy = g.file("er", doc("restatement", "Epilepsy."))
+    assert g.propose("er", "P1", "epilepsy", "confirmed", [copy], "2026-01-01")["status"] == "unknown"
+    assert g.record("P1", "epilepsy", "x").status == "unknown"
+    first = g.file("intake", doc("impression", "Possible seizure?"))
+    g.propose("intake", "P1", "epilepsy", "possible", [first], "2026-01-01")
+    g.propose("neuro", "P1", "epilepsy", "confirmed", [copy], "2026-01-02")
+    assert g.record("P1", "epilepsy", "x").status == "possible"
+    assert "neuro said epilepsy is confirmed. The record says possible." in g._written[-1]
+
+
 def test_new_evidence_asks_for_a_clinician(meko):
     g = gate(meko)
     rule_out(g)
@@ -93,7 +114,7 @@ def test_patients_do_not_mix(meko):
     g = gate(meko)
     witness, _ = rule_out(g)
     claim = g.propose("er", "P2", "epilepsy", "probable", [witness], "2026-01-01")
-    assert claim["status"] == "possible" and claim["unknown_cites"] == [witness]
+    assert claim["status"] == "unknown" and claim["unknown_cites"] == [witness]
 
 
 def test_a_partial_answer_from_meko_is_never_trusted(meko):
@@ -193,3 +214,22 @@ def test_errors_are_raised_not_returned(meko):
     client, _ = hosted(meko, stream=True)
     with pytest.raises(MekoError, match="datapack_access_denied"):
         client.call("memory_search", query="x", datapack_id="nope")
+
+
+@pytest.mark.parametrize("fails", ["no network", "times out", "error page"])
+@pytest.mark.parametrize("already_open", [True, False])
+def test_an_order_is_still_answered_when_meko_cannot_be_reached(meko, fails, already_open):
+    working, _ = hosted(meko, stream=True)
+    client = HostedMeko("secret", client=working._http)
+
+    def broken(request):
+        if fails == "error page":
+            return httpx.Response(200, text="<html>Bad gateway</html>")
+        raise (httpx.ConnectError if fails == "no network" else httpx.ReadTimeout)(fails)
+    g = gate(client)
+    if already_open:
+        rule_out(g)
+    client._http = httpx.Client(transport=httpx.MockTransport(broken))
+    for emergency, outcome in ((False, "ask_first"), (True, "go_ahead_emergency")):
+        got = g.check_order("er", "P1", "epilepsy", "drug", emergency=emergency)
+        assert got["outcome"] == outcome and "couldn't be read" in got["reason"] and not got["logged"]

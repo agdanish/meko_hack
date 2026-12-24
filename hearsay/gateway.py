@@ -15,6 +15,7 @@ import json
 import re
 import time
 from dataclasses import asdict, dataclass
+from functools import cached_property
 
 from . import rules
 from .meko import MekoError
@@ -92,7 +93,7 @@ class Gateway:
         self._chats: dict[tuple[str, str], str] = {}
         self._seen: dict[tuple[str, str], list[str]] = {}
         self._written: list[str] = []
-        self._pack = self._open(datapack)
+        self._name = datapack
 
     # ---- what agents may do -------------------------------------------------
 
@@ -133,10 +134,12 @@ class Gateway:
                  "unknown_cites": [c for c in cites if c not in record.evidence],
                  "had_read": list(self._seen.get((agent, patient), [])), "date": date,
                  "after_ruling": record.rulings[-1]["seq"] if record.rulings else 0}
+        # Another agent's claim may already support more than this one does.
+        now = Record(record.evidence, [*record.claims, claim], record.rulings).status
         self._write(agent, f"{patient}: {agent} said {topic} is {WORDS[status]}. "
-                           f"The record says {WORDS[verdict.status]}. {verdict.reason}", claim)
+                           f"The record says {WORDS[now]}. {verdict.reason}", claim)
         claim["logged"] = self._log(agent, patient, f"Is {topic} {WORDS[status]}?",
-                                    f"{verdict.outcome}: {WORDS[verdict.status]}", verdict.reason,
+                                    f"{verdict.outcome}: {WORDS[now]}", verdict.reason,
                                     [f"Cited {', '.join(claim['cites']) or 'nothing'}",
                                      f"Had already read {', '.join(claim['had_read']) or 'nothing'}"])
         return claim
@@ -266,6 +269,11 @@ class Gateway:
                                    title=f"{agent}: {patient}", datapack_id=self._pack)
             self._chats[agent, patient] = made["id"]
         return self._chats[agent, patient]
+
+    @cached_property
+    def _pack(self) -> str:
+        """Opened on first use, so that an order can still be checked when Meko is down."""
+        return self._open(self._name)
 
     def _open(self, name: str) -> str:
         trace = hashlib.sha256(name.encode()).hexdigest()[:32]

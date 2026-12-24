@@ -48,7 +48,7 @@ An agent proposes a status: possible, probable, confirmed or ruled out. The gate
 |---|---|
 | Accepted | The evidence supports it |
 | Lowered | The evidence supports something weaker, so the record says that instead |
-| Held | A clinician has already ruled on this and there is no new evidence, or nothing cited is strong enough |
+| Held | A clinician has already ruled on this and nothing strong enough has arrived since, or nothing cited supports the claim |
 | Needs a clinician | Strong evidence has arrived and a person must decide |
 
 What each kind of evidence can do today:
@@ -66,8 +66,10 @@ What each kind of evidence can do today:
 Three safeguards:
 
 - **Only a clinician can confirm a diagnosis or rule it out.**
-- **New evidence reopens the question.** A ruling holds until evidence arrives that the clinician hasn't seen.
-- **Hearsay never vetoes treatment.** It says "ask first", and in an emergency it doesn't wait even for that.
+- **Strong new evidence reopens the question.** A ruling holds until evidence arrives that wasn't on file when it was
+  made and is strong enough to matter. After "ruled out", that means evidence that supports at least "probable".
+- **Hearsay never vetoes treatment.** It says "ask first", and in an emergency it doesn't wait even for that. If
+  Meko can't be reached, it still answers.
 
 ## Phase 1: the rule
 
@@ -75,7 +77,7 @@ Three safeguards:
 
 - [x] The certainty rule, with evidence strength and reopening
 - [x] A gateway that signs every record and ignores memories it didn't write
-- [x] Original documents kept by content hash, so a copy sent again isn't new evidence
+- [x] Original documents kept by content hash, so an exact copy sent again isn't new evidence
 - [x] Clinicians' rulings shared through Meko's collective memory
 - [x] A drug-order check that asks first, including while evidence against the diagnosis awaits a ruling
 - [x] Five scripted agents and one invented patient
@@ -210,6 +212,9 @@ Python, FastAPI, Meko over MCP, and plain HTML, CSS and JavaScript.
 - The agents follow a script, and notes are read by word matching rather than an AI model.
 - Each document's type (witness account, video-EEG and so on) is given, not detected.
 - Hearsay can show that an agent had read an earlier note, not that it copied it.
+- Only an exact copy is recognised. The same text with a new date, title or author counts as new evidence, so it can ask a
+  clinician to look again. It can't undo "confirmed" or "ruled out", but it can strengthen a claim still marked "possible".
+- If Meko is slow rather than down, an order check can take a minute or more, even in an emergency.
 - Clinicians are checked against a list of names. There is no login.
 - Two rulings made at the same moment could get the same number.
 - Use in a real hospital would need clinical testing, privacy and security work, and regulatory approval.

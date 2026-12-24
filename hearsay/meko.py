@@ -33,7 +33,7 @@ class HostedMeko:
 
     def __init__(self, api_key: str, url: str = CLOUD_URL, client: httpx.Client | None = None,
                  sleep=time.sleep):
-        self._http = client or httpx.Client(timeout=60)
+        self._http = client or httpx.Client(timeout=httpx.Timeout(60, connect=5))
         self._url, self._sleep = url, sleep
         # Meko's docs say requests without this User-Agent are rejected.
         self._headers = {"Authorization": f"Bearer {api_key}", "User-Agent": "meko-mcp-installer/1.0",
@@ -49,14 +49,20 @@ class HostedMeko:
         if not notify:
             self._id += 1
             body["id"] = self._id
-        reply = self._http.post(self._url, json=body, headers=self._headers)
+        try:
+            reply = self._http.post(self._url, json=body, headers=self._headers)
+        except httpx.HTTPError as problem:
+            raise MekoError(method, "unreachable", str(problem)) from problem
         if reply.status_code >= 400:
             raise MekoError(method, f"http_{reply.status_code}", reply.text[:200])
         if session := reply.headers.get("mcp-session-id"):
             self._headers["Mcp-Session-Id"] = session
         if notify:
             return {}
-        message = self._message(reply, body["id"])
+        try:
+            message = self._message(reply, body["id"])
+        except ValueError:          # for example, a proxy's error page
+            raise MekoError(method, "unexpected_reply", reply.text[:200]) from None
         if "error" in message:
             raise MekoError(method, str(message["error"].get("code")), message["error"].get("message", ""))
         return message.get("result", {})

@@ -75,7 +75,7 @@ class Ruling:
 @dataclass(frozen=True)
 class Verdict:
     outcome: str        # accepted | lowered | held | needs_clinician
-    status: str         # what the record may say now
+    status: str         # the most the record may say because of this claim
     reason: str
     missing: tuple[str, ...] = field(default=())
 
@@ -137,10 +137,11 @@ def judge(proposed: str, topic: str, cited: list[Evidence], on_file: list[Eviden
                            f"{_cap(_names(cited))} supports this. A clinician must confirm it.")
         return Verdict("accepted", proposed, f"Supported by {_names([e for e in cited if e.strength.supports != UNKNOWN])}.",
                        ask if proposed == POSSIBLE else ())
-    allowed = max(POSSIBLE, best, floor, key=RANK.__getitem__)
+    allowed = max(best, floor, key=RANK.__getitem__)
     why = (f"The strongest evidence cited is {_names([max(cited, key=lambda e: RANK[e.strength.supports])])}."
-           if cited else "No evidence was cited.")
-    return Verdict("lowered", allowed, f"{why} That can't make it {proposed}.", ask)
+           if cited else f"No {'new ' if ruling else ''}evidence was cited.")
+    # With nothing behind it, a claim adds nothing: not even "possible".
+    return Verdict("held" if allowed == UNKNOWN else "lowered", allowed, f"{why} That can't make it {proposed}.", ask)
 
 
 def _judge_against_ruling(proposed: str, on_file: list[Evidence], ruling: Ruling) -> Verdict:
@@ -155,6 +156,9 @@ def _judge_against_ruling(proposed: str, on_file: list[Evidence], ruling: Ruling
     if matters:
         return Verdict("needs_clinician", ruling.status,
                        f"{said}, but there is new evidence: {_names(matters)}. A clinician should look again.")
+    if fresh:
+        return Verdict("held", ruling.status,
+                       f"{said}. What has arrived since isn't strong enough to reopen it: {_names(fresh)}.")
     return Verdict("held", ruling.status, f"{said}, and there is no new evidence.")
 
 
