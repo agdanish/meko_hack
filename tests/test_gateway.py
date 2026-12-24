@@ -113,7 +113,7 @@ def test_memories_the_gateway_did_not_write_are_ignored(meko):
     gate(meko, "another key").rule(DR, "P1", "epilepsy", "confirmed", "2026-05-01")
     fresh = gate(meko)
     assert fresh.record("P1", "epilepsy", "x").status == "ruled_out"
-    assert fresh.recall("x", "P1", "epilepsy confirmed")["ignored"] >= 2
+    assert fresh.recall("intake", "P1", "epilepsy confirmed")["ignored"] >= 2
 
 
 def test_patients_do_not_mix(meko):

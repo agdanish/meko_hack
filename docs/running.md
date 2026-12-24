@@ -45,8 +45,11 @@ ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.co
 .venv/bin/python -m hearsay test --reader ai
 ```
 
-This costs money, and the text of each note goes to Anthropic. The test makes 114 short requests to Claude Opus 5.6, one per different note. That model keeps
-requests for 30 days, so use invented notes only.
+With `serve` and `demo`, the model acts as the agent: it gets the note and the memories the agent recalled, and says which
+of them changed its mind. With `test` it only reads the notes, so that the four setups are compared on the same readings.
+
+This costs money, and the text of each note and recalled memory goes to Anthropic. The test makes 114 short requests to
+Claude Opus 5.6, one per different note. That model keeps requests for 30 days, so use invented notes only.
 
 ## On Meko
 

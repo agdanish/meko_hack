@@ -65,8 +65,9 @@ nav [aria-current] { font-weight: 700; text-decoration-thickness: 3px }
 .sheet .tick { align-self: end; padding-bottom: .6rem }
 .sheet .tick input { display: inline; width: 1.1rem; height: 1.1rem; margin: 0; vertical-align: -.15rem; accent-color: var(--ink) }
 .sheet .wide, .answer { grid-column: 1 / -1 }
-.sheet > button { justify-self: start; font: inherit; font-weight: 700; color: var(--white); background: var(--ink); border: 2px solid var(--ink); padding: .5rem .9rem; cursor: pointer }
-.sheet > button:disabled { opacity: .5; cursor: default }
+.sheet > button { justify-self: start }
+.sheet > button, button.strong { font: inherit; font-weight: 700; color: var(--white); background: var(--ink); border: 2px solid var(--ink); padding: .5rem .9rem; cursor: pointer }
+:is(.sheet > button, button.strong):disabled { opacity: .5; cursor: default }
 .answer:empty, .changed-bar:empty { display: none }
 .answer:has(.label) { background: var(--canary); padding: .8rem 1rem }
 .changed-bar { position: sticky; bottom: 0; background: var(--ink); color: var(--white); padding: .8rem 1.5rem; margin: 0 }

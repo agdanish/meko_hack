@@ -10,6 +10,7 @@ import uuid
 import pytest
 
 from hearsay import scenario
+from hearsay.attack import attack
 from hearsay.demo import fill, run
 from hearsay.gateway import Document, Gateway
 from hearsay.meko import HostedMeko
@@ -29,6 +30,20 @@ def gate(pack):
 
 def essence(steps):
     return [(s["agent"], s["outcome"], s["status"]) for s in steps]
+
+
+def test_an_overconfident_agent_gets_the_same_answers_as_offline(pack):
+    assert attack(HostedMeko(KEY, URL), "test-key", pack) == attack()
+
+
+def test_pharmacy_gets_no_claims_and_billing_is_refused(pack):
+    g = gate(pack)
+    fill(g, {"P-014": scenario.WARD["P-014"]})
+    assert {m["type"] for m in g.recall("neurology", "P-014", "epilepsy")["found"]} >= {"claim"}
+    assert not [m for m in g.recall("pharmacy", "P-014", "epilepsy")["found"] if m["type"] == "claim"]
+    with pytest.raises(PermissionError):
+        g.recall("billing", "P-014", "epilepsy")
+    assert [m["by"] for m in gate(pack).memories() if m["type"] == "refusal"] == ["billing"]
 
 
 def test_the_demo_gives_the_same_answers_as_offline_however_often_it_runs(pack):

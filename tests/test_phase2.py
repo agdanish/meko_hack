@@ -93,8 +93,8 @@ def test_a_meko_failure_is_reported_not_hidden():
 def test_why_tells_who_wrote_it_who_repeated_it_and_who_ruled(g):
     first, copy = doc("P1", "impression", "Possible seizure?"), doc("P1", "restatement", "Epilepsy.")
     g.propose("intake", "P1", TOPIC, "possible", [g.file("intake", first)], "2026-01-01")
-    g.recall("er", "P1", TOPIC)
-    g.propose("er", "P1", TOPIC, "confirmed", [g.file("er", copy)], "2026-01-02")
+    g.recall("emergency", "P1", TOPIC)
+    g.propose("emergency", "P1", TOPIC, "confirmed", [g.file("emergency", copy)], "2026-01-02")
     g.rule(DR, "P1", TOPIC, "ruled_out", "2026-01-03")
     g.propose("pharmacy", "P1", TOPIC, "confirmed", [g.file("pharmacy", copy)], "2026-01-04")
     why = g.why("x", "P1", TOPIC)
@@ -171,7 +171,7 @@ def test_the_readme_reports_what_the_test_reports():
         assert line in readme and line in (root / "README.md").read_text()
     results, misread = trial()
     wrong = {r.case.id for r in results["Hearsay"] if r.too_sure or r.held_back}
-    assert {i for i in wrong if f"| {i} |" in readme} == wrong == {"F1", "F2", "F3", "F4", "F6", "F7"}
+    assert {i for i in wrong if f"| {i} |" in readme} == wrong == {"F1", "F2", "F3", "F6", "F7"}
     assert len(CASES) == len({c.id for c in CASES}) == 60 and sum(len(c.steps) for c in CASES) == 148
     assert f"misread {len(misread)} of the 148 notes" in readme
 

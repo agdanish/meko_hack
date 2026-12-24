@@ -28,8 +28,6 @@ function sends(form, text, send) {
   };
 }
 
-const OUTCOMES = { accepted: "Accepted", lowered: "Lowered", held: "Held", needs_clinician: "Needs a clinician", filed: "Filed only" };
-
 function noteForm(parent, choices, about, done) {
   const form = add(parent, "form", "", "sheet");
   let { patient, topic } = about;
@@ -75,6 +73,7 @@ function noteForm(parent, choices, about, done) {
     add(answer, "p", got.said ? `The agent said ${sent.topic} is ${WORDS[got.said]}. The record says ${WORDS[got.status]}.`
       : `The record says ${sent.topic} is ${WORDS[got.status]}.`);
     add(answer, "p", got.reason);
+    if (got.because) add(answer, "p", `The agent’s own reason: ${got.because}`);
     if (got.missing.length) add(answer, "p", `What would help: ${got.missing.join("; ")}.`);
     if (got.caution) add(answer, "p", `Lesson from other patients: ${got.caution}`);
     if (got.waiting) link(add(answer, "p"), "A decision is waiting", "review.html");

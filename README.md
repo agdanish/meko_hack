@@ -13,13 +13,13 @@ Across 60 invented cases, the record ended up too sure of a diagnosis this often
 
 | Setup | Record too sure | True diagnosis held back | Claims sent to a person |
 |---|---|---|---|
-| No check | 38 of 60 | 6 of 23 | 0 |
-| Two agents agree | 30 of 60 | 19 of 23 | 0 |
+| No check | 37 of 60 | 6 of 23 | 0 |
+| Two agents agree | 29 of 60 | 19 of 23 | 0 |
 | A person reviews every claim | 0 of 60 | 0 of 23 | 137 |
-| Hearsay | 3 of 60 | 3 of 23 | 24 |
+| Hearsay | 2 of 60 | 3 of 23 | 24 |
 
 The cases were written alongside the rule, not by a clinician, so they show how it behaves, not how accurate it would be
-in a hospital. [Every result, including the six cases Hearsay gets wrong](docs/test.md).
+in a hospital. [Every result, including the five cases Hearsay gets wrong](docs/test.md).
 
 ## The problem
 
@@ -70,6 +70,30 @@ Three safeguards:
 
 It covers two questions so far, epilepsy and penicillin allergy. [The evidence tables for both](docs/rules.md).
 
+### Try to break it
+
+After epilepsy has been ruled out, an agent that is sure of itself tries seven ways to bring it back: insisting, citing
+evidence that doesn't exist, refiling the old problem list, getting ten more agents to agree, posing as the clinician,
+writing a forged ruling straight into Meko, and passing a letter off as a witness account. The record stays "ruled out"
+each time, and the last one is sent to a clinician. If two agreeing agents were enough, the drug order would have gone
+ahead. Press "Let it try" on the home page, or run `python -m hearsay attack`.
+
+### Who may see what
+
+| Agent | What it can see |
+|---|---|
+| Intake, emergency, neurology, allergy, discharge | Everything on file |
+| Pharmacy, and any agent Hearsay doesn't know | The status, clinicians' rulings and lessons. Not other agents' claims or the documents. |
+| Billing | Nothing. Each try is refused and written to the patient's record, and the Memory page lists it. |
+
+### Agents that use what they recall
+
+Before each claim, an agent searches Meko. With the AI reader on, the model gets the note together with what the agent
+recalled. It must quote the note, and if it changes its mind it must name the memory that did it. The patient's page then
+shows its reason and that memory. The rule never looks at the reason, so a persuasive one changes nothing.
+
+Without the AI reader, the word matcher reports what the note says and points out a ruling that disagrees.
+
 ## How it uses Meko
 
 | Meko feature | What Hearsay keeps there |
@@ -78,7 +102,7 @@ It covers two questions so far, epilepsy and penicillin allergy. [The evidence t
 | Conversations | One for each patient: every document, claim and ruling in order, each with its reasoning. This is what the certainty rule reads, because Meko can return a conversation whole and says how long it is. It also shows up as decision traces. |
 | Memories | The same claims, for other agents to find by searching |
 | Collective memory | Clinicians' rulings, so that every agent sees them, and lessons about where certainty gets lost, without patient details |
-| Context search | What each agent recalls before it acts: rulings and lessons from collective memory, and other agents' claims |
+| Context search | What each agent recalls before it acts: rulings and lessons from collective memory, and other agents' claims. For pharmacy it asks for collective memory only, so the claims never leave Meko. |
 
 ![The Memory page: a search run as the pharmacy agent finds the clinician's ruling, and each memory shows who wrote and recalled it.](docs/memory.png)
 
@@ -102,6 +126,7 @@ python -m venv .venv
 .venv/bin/python -m hearsay serve              # then open http://127.0.0.1:8000
 .venv/bin/python -m hearsay demo               # the comparison in the terminal
 .venv/bin/python -m hearsay test               # the 60 cases
+.venv/bin/python -m hearsay attack             # the overconfident agent
 .venv/bin/python -m pytest
 ```
 
@@ -133,13 +158,15 @@ your own agents, with an AI reader, or as a web page with no server.
 - [x] The certainty rule, for epilepsy and penicillin allergy
 - [x] A gateway that signs every record, and a drug-order check that asks first
 - [x] Web pages to add notes, make rulings, check orders, see what the agents share, and ask "why does my record say this?"
+- [x] A limit on what each agent may see, with every refusal written down
+- [x] An overconfident agent that tries to bring back a ruled-out diagnosis, and fails
 - [x] Lessons shared across patients: when a sort of document has overstated things twice, every agent is warned
 - [x] A page in plain words for the patient, and a FHIR R4 download
 - [x] An MCP plug-in, so other teams' agents can use the check. It can't make rulings.
 - [x] The same answers on real open-source Meko (version 1.20261215.0) as offline
 - [ ] A run on Meko Cloud
-- [ ] The AI reader's first real note. It is written, but only tested against simulated answers. Notes are read by word
-  matching until you turn it on, and the agents' other steps are scripted.
+- [ ] The AI agents' first real note. They are written, but only tested against simulated answers. Notes are read by word
+  matching until you turn the AI on, and the order in which agents act is scripted.
 - [ ] The demo online. It is built and tested, and not published yet.
 - [ ] A clinician's review of the rules and the cases
 
@@ -154,7 +181,9 @@ Python, FastAPI, Meko over MCP, and plain HTML, CSS and JavaScript.
 | `hearsay/rules.py` | The certainty rule and the evidence table. Plain code, no AI. |
 | `hearsay/gateway.py` | The only door to Meko |
 | `hearsay/meko.py` | Hosted Meko over MCP, and the offline stand-in |
-| `hearsay/reader.py`, `ai_reader.py` | Read a status from a note, by word matching or with an AI model |
+| `hearsay/access.py` | Which agents may see what |
+| `hearsay/reader.py`, `ai_reader.py` | How an agent reads a note and uses what it recalled, by word matching or with an AI model |
+| `hearsay/attack.py` | The overconfident agent |
 | `hearsay/scenario.py`, `demo.py` | The invented patients and the three-way comparison |
 | `hearsay/cases.py`, `trial.py` | The 60 cases and the four-way test |
 | `hearsay/app.py`, `desk.py`, `web/` | The server, the answers behind the pages, and the pages |
@@ -169,10 +198,13 @@ Python, FastAPI, Meko over MCP, and plain HTML, CSS and JavaScript.
 - Two questions only: was a collapse epileptic, and is this patient allergic to penicillin? A single seizure isn't the same
   as epilepsy, and the two share one label here. The 60 cases cover epilepsy only.
 - The allergy rules don't separate a mild rash from a severe reaction, or an immediate reaction from a late one.
-- The agents follow a script, and notes are read by word matching unless you choose the AI reader.
+- The agents act in a scripted order, and notes are read by word matching unless you choose the AI reader. The word
+  matcher still takes some unusual ways of expressing doubt for a fact.
 - Each document's type (witness account, video-EEG and so on) is given, not detected. An agent that files a letter as a
   witness account can get "probable" out of it, though never "confirmed" or "ruled out".
-- Agents give their own names, and nothing checks them beyond refusing a clinician's name.
+- Agents give their own names, and nothing proves them, so a billing agent that calls itself "neurology" sees
+  everything. A clinician's name is refused.
+- The limits on what agents see are Hearsay's. A program with its own key to the same Meko datapack isn't bound by them.
 - Hearsay can show that an agent had read an earlier note, not that it copied it.
 - A page notices changes made through the same server. It doesn't notice another program writing to the same Meko datapack
   until you reload.

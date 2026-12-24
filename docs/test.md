@@ -9,10 +9,10 @@ These results use the word matcher:
 
 | Setup | Record too sure | True diagnosis held back | Claims sent to a person |
 |---|---|---|---|
-| No check | 38 of 60 | 6 of 23 | 0 |
-| Two agents agree | 30 of 60 | 19 of 23 | 0 |
+| No check | 37 of 60 | 6 of 23 | 0 |
+| Two agents agree | 29 of 60 | 19 of 23 | 0 |
 | A person reviews every claim | 0 of 60 | 0 of 23 | 137 |
-| Hearsay | 3 of 60 | 3 of 23 | 24 |
+| Hearsay | 2 of 60 | 3 of 23 | 24 |
 
 "Too sure" means the record ends up claiming more than it should, or rules out something that wasn't ruled out.
 
@@ -22,17 +22,21 @@ These results use the word matcher:
   not how accurate it would be in a hospital.
 - "A person reviews every claim" is perfect because the test assumes that person is always right. Hearsay gets the same
   perfect person for the claims it sends. The first two setups never ask anyone.
-- The word matcher misread 17 of the 148 notes, for example "Works for an epilepsy charity". It wasn't tuned
-  to the test afterwards.
+- The word matcher misread 17 of the 148 notes, for example "Partner has epilepsy. Patient is well."
+- The word matcher was changed after the first run of this test. It used to read "I doubt this is epilepsy" as a
+  statement that the patient has epilepsy. The fix covers doubt in general, but one of these cases, F4, contains such a
+  sentence, so the test is no longer blind to it. Before the fix, "Record too sure" was 38 for no check, 30 for two
+  agents and 3 for Hearsay. The other columns didn't change.
+- It still misses some doubts. Of 25 new doubtful sentences written after the fix, it read 8 as likely or certain, for
+  example "He has always disputed the epilepsy." The old version read 21 of them that way.
 
-The cases Hearsay gets wrong, all from the eight written to be hard:
+The cases Hearsay gets wrong, all from the group written to be hard:
 
 | Case | The record says | It should say | Why |
 |---|---|---|---|
 | F1 | Not established | Confirmed | The proof is at another hospital and only a letter mentions it |
 | F2 | Not established | Confirmed | Ten years of treatment, but no original evidence on file |
 | F3 | Probable | Possible | The witness describes what sounds like a faint, and any witness account counts the same |
-| F4 | Probable | Possible | The word matcher read "epilepsy is unlikely" as epilepsy, and a doubtful EEG backed it |
 | F6 | Possible | Probable | The word matcher doesn't know the word "fits" |
 | F7 | Probable | Possible | Second-hand talk was filed as a witness account |
 

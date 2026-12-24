@@ -5,15 +5,15 @@ import re
 import threading
 from datetime import date, timedelta
 
-from . import fhir, plain, scenario
+from . import access, fhir, plain, scenario
+from .attack import attack
 from .demo import MODES, fill, run
 from .gateway import Document, Gateway, IncompleteRecord
 from .meko import MekoError, OfflineMeko
-from .reader import ReaderDown, UnreadableNote, read
+from .reader import ReaderDown, UnreadableNote, View, decide, read
 from .rules import EVIDENCE, FORMS
 
 CHANGES = ("rulings", "notes", "orders", "recalls")        # what a page can send. Everything else only reads.
-SEARCHERS = tuple(dict.fromkeys([*scenario.AGENTS, "pharmacy"]))        # pharmacy checks orders and gets no notes
 PATIENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,39}")
 
 
@@ -44,9 +44,12 @@ class Desk:
                 if what == "recalls":
                     return 200, self._recall(**asked)
                 if what == "memories":
-                    return 200, {"memories": self.g.memories(), "agents": SEARCHERS, "live": self.live}
+                    return 200, {"memories": self.g.memories(), "agents": access.AGENTS, "means": access.MEANS,
+                                 "live": self.live}
                 if what == "comparison":
                     return 200, {"modes": MODES, "runs": {mode: run(mode) for mode in MODES}}
+                if what == "attack":            # on a record of its own, never the one on these pages
+                    return 200, attack()
                 if what == "ward":
                     return 200, {**self.g.ward(self._reader), "clinicians": sorted(self.g.clinicians), "live": self.live}
                 if what in ("why", "patient", "fhir", "rulings"):
@@ -85,16 +88,16 @@ class Desk:
             caution = self.g.caution(agent, patient, topic, form)
             before = [c["said"] for c in self.g.record(patient, topic, agent).claims if c["agent"] == agent]
         out = {"evidence_id": key, "recalled": recalled, "said": None, "outcome": "filed", "missing": [], "caution": "",
-               "reason": "The note names no diagnosis, so it was filed and nothing was claimed."}
+               "because": "", "used": [], "reason": "The note names no diagnosis, so it was filed and nothing was claimed."}
         try:
-            # A note that names no diagnosis is new evidence for what the agent already thought.
-            said = self._read(text, topic, caution) or (before[-1] if before else None)
+            view = decide(self._read, agent, text, topic, caution, recalled, before[-1] if before else None)
         except (ReaderDown, UnreadableNote) as problem:
-            said, out["reason"] = None, f"The note was filed, but it couldn't be read. {problem}"
+            view, out["reason"] = View(None), f"The note was filed, but it couldn't be read. {problem}"
         with self.lock:
-            if said:
-                claim = self.g.propose(agent, patient, topic, said, [key], date.today().isoformat())
-                out |= {k: claim[k] for k in ("said", "outcome", "reason", "missing", "caution")}
+            if view.said:
+                claim = self.g.propose(agent, patient, topic, view.said, [key], date.today().isoformat(), view.because, view.used)
+                out |= {k: claim[k] for k in ("said", "outcome", "reason", "missing", "caution", "because")}
+                out["used"] = [m for m in recalled if m["id"] in claim["used"]]
             record = self.g.record(patient, topic, agent)
         return {**out, "status": record.status, "waiting": bool(record.waiting)}
 
@@ -108,9 +111,13 @@ class Desk:
     def _recall(self, agent: str, patient: str, topic: str) -> dict:
         """What an agent would find in Meko now. A person is asking, so it doesn't count as the agent's reading."""
         self._check(patient, topic)
-        if agent not in SEARCHERS:
+        if agent not in access.AGENTS:
             raise ValueError("Choose the agent from the list.")
-        return self.g.recall(agent, patient, topic, acting=False)
+        view = {"access": access.level(agent), "refused": ""}
+        try:
+            return {**view, **self.g.recall(agent, patient, topic, acting=False)}
+        except PermissionError as problem:
+            return {**view, "refused": f"{problem}. This try was written to the patient's record.", "found": [], "ignored": 0}
 
     @staticmethod
     def _check(patient: str, topic: str) -> None:

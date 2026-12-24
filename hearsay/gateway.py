@@ -17,10 +17,12 @@ import hmac
 import json
 import re
 import time
+import uuid
 from dataclasses import asdict, dataclass, field
+from datetime import date as day
 from functools import cached_property
 
-from . import rules
+from . import access, rules
 from .meko import MekoError
 from .rules import CONFIRMED, FORMS, POSSIBLE, PROBABLE, RANK, RULED_OUT, UNKNOWN, Evidence, Ruling
 
@@ -133,7 +135,7 @@ class Gateway:
 
     def file(self, agent: str, doc: Document) -> str:
         """Keep the original document and return its evidence id. The same text is kept once."""
-        self._agent(agent)
+        self._may(agent, doc.patient, doc.topic, "file a document")
         if doc.form and doc.form not in FORMS:
             raise ValueError(f"not a known form of document: {doc.form!r}")
         if not doc.patient.strip() or not doc.text.strip():
@@ -157,11 +159,13 @@ class Gateway:
         Limited to signed records about this patient, and shared lessons. A shared memory leaves
         Meko's memory search and joins its knowledge base, so this searches both.
 
-        Unless a person is only looking, what comes back is saved with the agent's next claim.
+        An agent with the limited view searches collective memory only, so other agents' claims never
+        reach it. Unless a person is only looking, what comes back is saved with the agent's next claim.
         """
-        self._agent(agent)
+        self._may(agent, patient, question, "search the record", "" if acting else " (a person tried this on the Memory page)")
+        only = {"force_source": "knowledge_base"} if access.level(agent) == access.LIMITED else {}
         found = self._meko.call("context_search", query=f"{patient} {question}", limit=limit, agent_id=agent,
-                                conversation_id=self._chat(agent, patient), datapack_id=self._pack)["results"]
+                                conversation_id=self._chat(agent, patient), datapack_id=self._pack, **only)["results"]
         found = [(m["chunk_text"], True) for m in found["knowledge_base"] or []] + [
             (m["memory"], False) for m in found["memory"] or []]
         mine = [(r, shared) for text, shared in found if (r := self._read(text)) and r["patient"] in (patient, "")]
@@ -169,11 +173,18 @@ class Gateway:
             seen = self._seen.setdefault((agent, patient), [])
             seen += dict.fromkeys(r["id"] for r, _ in mine if r["id"] not in seen)
         return {"notes": [r["said_as"] for r, _ in mine], "ignored": len(found) - len(mine),
-                "found": [{"by": self._by(r), "type": r["type"], "text": r["said_as"], "shared": shared} for r, shared in mine]}
+                "found": [{"id": r["id"], "by": self._by(r), "type": r["type"], "topic": r["topic"], "text": r["said_as"],
+                           "status": r.get("said", r.get("status")), "seq": r.get("seq", 0), "shared": shared}
+                          for r, shared in mine]}
 
-    def propose(self, agent: str, patient: str, topic: str, status: str, cites: list[str], date: str) -> dict:
-        """Ask for a status. The answer says what the record may actually say, and why."""
-        self._agent(agent)
+    def propose(self, agent: str, patient: str, topic: str, status: str, cites: list[str], date: str,
+                because: str = "", used: tuple[str, ...] = ()) -> dict:
+        """Ask for a status. The answer says what the record may actually say, and why.
+
+        `because` is the agent's own reason, and `used` the recalled memories behind it. They are kept so
+        that a person can follow the agent's thinking. The rule never looks at them.
+        """
+        self._may(agent, patient, topic, "make a claim")
         record = self.record(patient, topic, agent)
         cited = [record.evidence[c] for c in dict.fromkeys(cites) if c in record.evidence]
         verdict = rules.judge(status, topic, cited, list(record.evidence.values()), record.ruling)
@@ -184,7 +195,8 @@ class Gateway:
         claim = {"type": "claim", "id": f"C-{len(record.claims) + 1}-{agent}-{topic}", "patient": patient, "topic": topic,
                  "agent": agent, "said": status, **asdict(verdict), "cites": [e.id for e in cited],
                  "unknown_cites": [c for c in cites if c not in record.evidence],
-                 "had_read": list(self._seen.get((agent, patient), [])), "date": date,
+                 "had_read": list(self._seen.get((agent, patient), [])), "date": date, "because": because[:300],
+                 "used": [i for i in used if i in self._seen.get((agent, patient), [])],
                  "overstated_by": sorted(set(overstated)),
                  "caution": " ".join(r["said_as"] for r in lessons if r["form"] in {e.form for e in cited}),
                  "after_ruling": record.rulings[-1]["seq"] if record.rulings else 0}
@@ -194,7 +206,8 @@ class Gateway:
                            f"The record says {WORDS[now]}. {verdict.reason}", claim,
                     f"Is {topic} {WORDS[status]}?", verdict.reason,
                     [f"Cited {', '.join(claim['cites']) or 'nothing'}",
-                     f"Had already read {', '.join(claim['had_read']) or 'nothing'}"])
+                     f"Had already read {', '.join(claim['had_read']) or 'nothing'}",
+                     *([f"The agent's reason: {claim['because']}"] if because else [])])
         claim["learned"] = self._learn(agent, topic, claim["overstated_by"], lessons) if overstated else []
         return claim
 
@@ -211,7 +224,7 @@ class Gateway:
 
         Never a veto: the prescriber decides. In an emergency it doesn't even ask first.
         """
-        self._agent(agent)
+        self._may(agent, patient, topic, "check a drug order")
         risky, fine = topic in rules.UNSAFE_IF_TRUE, False
         try:
             record = self.record(patient, topic, agent)
@@ -285,7 +298,7 @@ class Gateway:
         """Every patient and topic, with what waits for a clinician first, and the lessons so far."""
         rows = self._everyone()
         waiting, settled = [], []
-        for patient, topic in dict.fromkeys((r["patient"], r["topic"]) for r in rows if r["patient"]):
+        for patient, topic in dict.fromkeys((r["patient"], r["topic"]) for r in rows if r["patient"] and r["type"] != "refusal"):
             record = self._build(rows, patient, topic)
             item = {"patient": patient, "topic": topic, "status": record.status, "raised": record.raised, "bare": record.bare}
             if not record.waiting:
@@ -315,6 +328,7 @@ class Gateway:
             steps.append({"step": "first" if first else "evidence" if original else "repeat", "agent": c["agent"],
                           "date": c["date"], "said": c["said"], "outcome": c["outcome"], "reason": c["reason"],
                           "caution": c.get("caution", ""), "cites": [self._describe(e) for e in cites],
+                          "because": c.get("because", ""), "used": [known[i] for i in c.get("used", []) if i in known],
                           "had_read": [known[i] for i in c["had_read"] if i in known and known[i]["by"] != c["agent"]]})
         return {"patient": patient, "topic": topic, "status": record.status, "waiting": bool(record.waiting),
                 "raised": record.raised, "bare": record.bare,
@@ -324,7 +338,8 @@ class Gateway:
                              for e in record.evidence.values()]}
 
     def memories(self) -> list[dict]:
-        """Every claim, ruling and lesson: who wrote it, who recalled it before their next claim, who can see it."""
+        """Every claim, ruling, lesson and refusal: who wrote it, who recalled it before their next claim, and
+        whether it is shared with every agent."""
         rows = self._everyone()
         readers: dict[tuple, dict] = {}
         for r in rows:
@@ -332,7 +347,7 @@ class Gateway:
                 for about in (r["patient"], ""):        # a lesson is about no patient
                     readers.setdefault((about, key), {})[r["agent"]] = None
         return [{"type": r["type"], "patient": r["patient"], "topic": r["topic"], "by": self._by(r), "text": r["said_as"],
-                 "date": r.get("date", ""), "shared": r["type"] != "claim",
+                 "date": r.get("date", ""), "shared": r["type"] in ("ruling", "lesson"),
                  "recalled_by": [a for a in readers.get((r["patient"], r["id"]), {}) if a != self._by(r)]}
                 for r in rows if r["type"] != "evidence"]
 
@@ -446,8 +461,7 @@ class Gateway:
     def _write(self, agent: str, said: str, record: dict, asked: str, why: str, plan: list[str] = (),
                share: bool = False) -> None:
         """Save a record as a memory, then in the patient's conversation. It counts once both are done."""
-        data = json.dumps(record, separators=(",", ":"), sort_keys=True)
-        text = f"{said} [hearsay {data} {self._sign(said, data)}]"
+        text = self._signed_text(said, record)
         reply = self._meko.call("memory_add", text=text, agent_id=agent,
                                 conversation_id=self._chat(agent, record["patient"]),
                                 metadata=json.dumps({"hearsay": record["type"], "patient": record["patient"]}),
@@ -456,10 +470,16 @@ class Gateway:
             raise MekoError("memory_add", "nothing_saved")
         if share:
             self._promote(agent, record["patient"], reply["results"][0]["id"])
-        self._settled("conversation_add_message", conversation_id=self._chat(KEEPER, record["patient"]),
-                      input=f"{agent}: {asked}", output=text, reasoning=why, plan=list(plan), agent_id=KEEPER,
-                      datapack_id=self._pack)
+        self._keep(record["patient"], f"{agent}: {asked}", text, why, plan)
+
+    def _keep(self, patient: str, asked: str, text: str, why: str, plan: list[str] = ()) -> None:
+        self._settled("conversation_add_message", conversation_id=self._chat(KEEPER, patient), input=asked, output=text,
+                      reasoning=why, plan=list(plan), agent_id=KEEPER, datapack_id=self._pack)
         self._written.append(text)
+
+    def _signed_text(self, said: str, record: dict) -> str:
+        data = json.dumps(record, separators=(",", ":"), sort_keys=True)
+        return f"{said} [hearsay {data} {self._sign(said, data)}]"
 
     def _read(self, text: str) -> dict | None:
         match = RECORD.match(text)
@@ -509,6 +529,21 @@ class Gateway:
                 return d.get("datapack_id") or d["id"]
         return self._meko.call("datapack_create", name=name, conversation_id=trace)["datapack_id"]
 
+    def _may(self, agent: str, patient: str, topic: str, do: str, how: str = "") -> None:
+        """Stop an agent that has no business with patients, and write down that it tried."""
+        self._agent(agent)
+        if access.level(agent) != access.NONE:
+            return
+        if patient.strip():
+            try:        # in the patient's conversation only: other agents have no use for it
+                self._keep(patient, f"{agent}: {do}", self._signed_text(
+                    f"{patient}: {agent} was refused when it tried to {do}{how}.",
+                    {"type": "refusal", "id": f"X-{uuid.uuid4().hex[:8]}", "agent": agent, "patient": patient,
+                     "topic": topic, "date": day.today().isoformat()}), access.MEANS[access.NONE])
+            except MekoError:
+                pass        # refused all the same
+        raise PermissionError(f"The {agent} agent isn't allowed to {do}: it has no access to patient records")
+
     def _agent(self, name: str) -> None:
-        if name in self.clinicians:
+        if name.strip().casefold() in {c.casefold() for c in self.clinicians}:
             raise PermissionError(f"{name} is a clinician's name, so an agent can't use it")

@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import uuid
 from collections import Counter
+from contextlib import suppress
 
 from . import scenario as s
 from .gateway import WORDS, Gateway
 from .meko import OfflineMeko
-from .reader import read
+from .reader import decide, read
 from .rules import CONFIRMED, PROBABLE, RANK, RULED_OUT, UNKNOWN
 
 MODES = {"hearsay": "Hearsay", "votes": "Two agents agree", "alone": "No shared memory"}
@@ -49,15 +50,15 @@ class Votes:
 
 def act(g: Gateway, agent: str, patient: str, topic: str, date: str, docs: list, reader, earlier: dict) -> dict | None:
     """One agent's turn: remember, file what it was handed, read the last document, propose."""
-    g.recall(agent, patient, topic)
+    recalled = g.recall(agent, patient, topic)["found"]
     cites = [g.file(agent, d) for d in docs]
     last = docs[-1]
-    # A document that names no diagnosis is new evidence for what the agent already thought.
-    said = reader(last.text, topic, g.caution(agent, patient, topic, last.form)) or earlier.get((agent, patient))
-    if not said:
+    view = decide(reader, agent, last.text, topic, g.caution(agent, patient, topic, last.form), recalled,
+                  earlier.get((agent, patient)))
+    if not view.said:
         return None
-    earlier[agent, patient] = said
-    return g.propose(agent, patient, topic, said, cites, date)
+    earlier[agent, patient] = view.said
+    return g.propose(agent, patient, topic, view.said, cites, date, view.because, view.used)
 
 
 def fill(g: Gateway, ward: dict, reader=read) -> None:
@@ -68,6 +69,9 @@ def fill(g: Gateway, ward: dict, reader=read) -> None:
         for agent, date, docs in steps:
             if agent == s.CLINICIAN:
                 g.rule(agent, patient, topic, RULED_OUT, date)
+            elif not docs:
+                with suppress(PermissionError):         # a refusal is written down, so the pages can show it
+                    g.recall(agent, patient, topic)
             else:
                 act(g, agent, patient, topic, date, docs, reader, earlier)
 
@@ -118,7 +122,7 @@ def _run_gateway(shared: bool, meko, key: str, pack: str, reader) -> list[dict]:
             continue
         claim = act(g, agent, s.PATIENT, s.TOPIC, date, docs, reader, earlier)
         now = g.record(s.PATIENT, s.TOPIC, agent)
-        more = {"outcome": claim["outcome"], "missing": list(claim["missing"])} if claim else {}
+        more = {k: claim[k] for k in ("outcome", "because")} | {"missing": list(claim["missing"])} if claim else {}
         out.append(_step(agent, date, docs, claim and claim["said"], now.status,
                          claim["reason"] if claim else "Filed. It names no diagnosis.", review=now.under_review, **more))
     check = gate("pharmacy").check_order("pharmacy", s.PATIENT, s.TOPIC, s.ORDER)

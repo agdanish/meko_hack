@@ -222,9 +222,11 @@ class OfflineMeko:
             scored = [(len(query & words(m["memory"])) / max(len(query), 1), m) for m in rows]
             scored = sorted((s for s in scored if s[0] >= 0.2), key=lambda s: -s[0])
             return [m for _, m in scored[:int(a.get("limit", 10))]]
-        return {"results": {"memory": best(pack["memories"]), "conversation": None, "knowledge_base": [
+        only = a.get("force_source", "auto")        # a source that wasn't asked for comes back as null
+        return {"results": {"memory": best(pack["memories"]) if only in ("auto", "memory") else None, "conversation": None,
+                            "knowledge_base": [
             {"chunk_text": m["memory"], "metadata_filters": {"source": "memory", "memory_id": m["id"]}}
-            for m in best(pack["promoted"])]}}
+            for m in best(pack["promoted"])] if only in ("auto", "knowledge_base") else None}}
 
     def _memory_get_all(self, tool: str, a: dict) -> dict:
         promoted = a.get("promoted", False)

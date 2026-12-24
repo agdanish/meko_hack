@@ -10,7 +10,7 @@ import shutil
 from pathlib import Path
 
 HERE = Path(__file__).parent
-MODULES = ("__init__", "rules", "meko", "gateway", "reader", "scenario", "demo", "fhir", "plain", "desk")
+MODULES = ("__init__", "rules", "meko", "gateway", "reader", "scenario", "demo", "access", "attack", "fhir", "plain", "desk")
 
 
 def build(folder: Path) -> None:

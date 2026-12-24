@@ -11,6 +11,7 @@ from typing import Literal
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
+from . import access
 from .desk import Desk
 from .gateway import Document, IncompleteRecord
 from .meko import MekoError
@@ -20,8 +21,8 @@ Topic = Literal["epilepsy", "penicillin allergy"]
 HOW = """Hearsay keeps a shared patient record honest about certainty. Before you write that a patient has or doesn't \
 have something: recall what is known, file the document you are working from, then propose a status and cite its \
 evidence id. Use the status you get back, not the one you asked for. If the outcome is needs_clinician, a person must \
-decide on the Decisions page. Always give the same agent name. File each document as the kind it really is: a letter, \
-summary or list that repeats what someone else wrote is a "restatement"."""
+decide on the Decisions page. Always give the same agent name, and your real one: what you may see \
+depends on it. File each document as the kind it really is: a letter, summary or list that repeats what someone else wrote is a "restatement"."""
 
 
 def make_plugin(desk: Desk) -> MCPServer:
@@ -48,7 +49,9 @@ def make_plugin(desk: Desk) -> MCPServer:
         """What the shared record says about a patient, and the notes behind it. Call this first."""
         notes, record = g.recall(agent, patient, topic)["notes"], g.record(patient, topic, agent)
         return {"status": record.status, "waiting_for_a_clinician": bool(record.waiting), "notes": notes,
-                "evidence": [g._describe(e) for e in record.evidence.values()],
+                "you_may_see": access.MEANS[access.level(agent)],
+                "evidence": [g._describe(e) for e in record.evidence.values()
+                             if access.level(agent) == access.FULL],
                 "lessons": [r["said_as"] for r in g.lessons(topic)]}
 
     @tool

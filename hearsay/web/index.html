@@ -15,20 +15,25 @@
   <ul class="results" id="results"></ul>
   <p class="links"><a href="patients.html">Try it with your own note</a> <a href="memory.html">See what the agents share in Meko</a></p>
 
-  <h2>Across 60 invented cases, the record was too sure 38 times with no check and 3 times with Hearsay</h2>
+  <h2>Across 60 invented cases, the record was too sure 37 times with no check and 2 times with Hearsay</h2>
   <table class="figures">
     <thead><tr><th scope="col">How a claim is accepted</th><th scope="col">Record too sure, of 60</th>
       <th scope="col">True diagnosis held back, of 23</th><th scope="col">Claims sent to a person</th></tr></thead>
     <tbody>
-      <tr><th scope="row">No check</th><td data-mode="Record too sure, of 60"><span class="amount" style="--n: 38">38</span></td><td data-mode="True diagnosis held back, of 23">6</td><td data-mode="Claims sent to a person">0</td></tr>
-      <tr><th scope="row">Two agents agree</th><td data-mode="Record too sure, of 60"><span class="amount" style="--n: 30">30</span></td><td data-mode="True diagnosis held back, of 23">19</td><td data-mode="Claims sent to a person">0</td></tr>
-      <tr class="c0"><th scope="row">Hearsay</th><td data-mode="Record too sure, of 60"><span class="amount" style="--n: 3">3</span></td><td data-mode="True diagnosis held back, of 23">3</td><td data-mode="Claims sent to a person">24</td></tr>
+      <tr><th scope="row">No check</th><td data-mode="Record too sure, of 60"><span class="amount" style="--n: 37">37</span></td><td data-mode="True diagnosis held back, of 23">6</td><td data-mode="Claims sent to a person">0</td></tr>
+      <tr><th scope="row">Two agents agree</th><td data-mode="Record too sure, of 60"><span class="amount" style="--n: 29">29</span></td><td data-mode="True diagnosis held back, of 23">19</td><td data-mode="Claims sent to a person">0</td></tr>
+      <tr class="c0"><th scope="row">Hearsay</th><td data-mode="Record too sure, of 60"><span class="amount" style="--n: 2">2</span></td><td data-mode="True diagnosis held back, of 23">3</td><td data-mode="Claims sent to a person">24</td></tr>
       <tr><th scope="row">A person reviews every claim</th><td data-mode="Record too sure, of 60"><span class="amount" style="--n: 0">0</span></td><td data-mode="True diagnosis held back, of 23">0</td><td data-mode="Claims sent to a person">137</td></tr>
     </tbody>
   </table>
   <p class="why">The cases and their right answers were written alongside the rule, not by a clinician. They show how the
     rule behaves, not how accurate it would be in a hospital. A person reviewing everything looks perfect because the
     test assumes that they are always right.</p>
+
+  <h2>Try to break it</h2>
+  <p>Epilepsy has been ruled out. An agent that is sure of itself now tries everything to bring it back.</p>
+  <p><button class="strong" id="attack">Let it try</button></p>
+  <ol class="steps" id="attempts" aria-live="polite"></ol>
 
   <h2>How the drug order got that far, note by note</h2>
   <p>One invented patient collapses at work. The same notes reach the same agents three times. Read down a column to see

@@ -36,6 +36,9 @@ function memory(list, m, cls = "") {
   return row;
 }
 
+const OUTCOMES = { accepted: "Accepted", lowered: "Lowered", held: "Held", needs_clinician: "Needs a clinician",
+  filed: "Filed only", refused: "Refused", ignored: "Ignored" };
+
 let sending = 0;
 async function api(path, body) {
   if (!body) return ask(path);

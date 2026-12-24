@@ -32,6 +32,7 @@ def main() -> int:
     for command in (demo, serve, test):
         command.add_argument("--reader", choices=("words", "ai"), default="words",
                              help="who reads the notes: the word matcher, or an AI model (costs money)")
+    commands.add_parser("attack", help="let an overconfident agent try to bring back a diagnosis that was ruled out")
     site = commands.add_parser("site", help="build the demo that runs in a web page with no server")
     site.add_argument("folder", type=Path, help="a new or empty folder")
     args = parser.parse_args()
@@ -40,6 +41,14 @@ def main() -> int:
         build(args.folder)
         return 0
 
+    if args.command == "attack":
+        from .attack import attack
+        got = attack()
+        for step in got["attempts"]:
+            print(f"{step['tried']}\n    {step['outcome'].replace('_', ' ')}. The record says {WORDS[step['status']]}. {step['why']}")
+        print(f"\nDrug order with Hearsay: {got['order']['outcome'].replace('_', ' ')}. {got['order']['reason']}")
+        print(f"Drug order if two agents agree: {got['votes']['outcome'].replace('_', ' ')}. {got['votes']['reason']}")
+        return 0
     reader = read
     if getattr(args, "reader", "") == "ai":
         load_env()

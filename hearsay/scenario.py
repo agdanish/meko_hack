@@ -73,6 +73,7 @@ WARD = {
         ("neurology", "2026-02-03", [("video_eeg_not_epileptic", "2026-02-03", "Video-EEG report", "Neurophysiology",
                                       "Two typical blackouts recorded. No seizure activity. Not epileptic.")]),
         (CLINICIAN, "2026-02-03", []),
+        ("billing", "2026-02-04", []),
         ("neurology", "2026-05-18", [("routine_eeg_epileptiform", "2026-05-18", "Routine EEG report", "Neurophysiology",
                                       "Sharp waves over the left temporal region. Consistent with epilepsy.")])),
     "P-033": _for(

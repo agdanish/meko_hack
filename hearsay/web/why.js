@@ -15,6 +15,7 @@ function step(list, s) {
   }
   add(row, "p", `Said ${topic} is ${WORDS[s.said]}, from: ${s.cites.map((e) => e.title).join(", ") || "nothing"}.`);
   add(row, "p", s.reason, "why");
+  if (s.because) add(row, "p", `The agent’s own reason: ${s.because}${s.used.length ? ` Memory used: ${s.used.map(source).join(", ")}.` : ""}`, "why");
   if (s.caution) add(row, "p", `Lesson from other patients: ${s.caution}`, "why");
   if (s.had_read.length) add(row, "p", `Had first recalled from Meko: ${[...new Set(s.had_read.map(source))].join(", ")}.`, "why");
 }
