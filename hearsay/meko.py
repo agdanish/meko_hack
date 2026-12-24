@@ -22,6 +22,23 @@ try:
 except ImportError:         # the demo that runs inside a web page has no network client and needs none
     httpx = None
 
+# The arguments each tool takes, from a running Meko's own list. Meko ignores others and Meko Cloud may
+# refuse them, so the stand-in refuses them too.
+_ID = "conversation_id datapack_id"
+TAKES = {tool: set(names.split()) for tool, names in {
+    "datapack_search": f"{_ID} cursor grant include_total limit name query sort",
+    "datapack_create": f"{_ID} folder_id name",
+    "conversation_create": "agent_id datapack_id metadata run_id session_id title",
+    "conversation_add_message": f"{_ID} agent_id input metadata output plan reasoning seed",
+    "conversation_get": f"{_ID} agent_id include_messages limit offset",
+    "conversation_list": f"{_ID} agent_id limit offset",
+    "memory_add": f"{_ID} agent_id messages metadata run_id text",
+    "context_search": f"{_ID} agent_id filters force_source limit query",
+    "memory_get_all": f"{_ID} agent_id promoted run_id",
+    "memory_promote": f"{_ID} agent_id memory_ids",
+    "artifact_put": f"{_ID} agent_id content_base64 content_type filename",
+    "artifact_get": f"{_ID} agent_id content_hash"}.items()}
+
 CLOUD_URL = "https://mcp.mekodata.ai/mcp"
 
 
@@ -126,7 +143,10 @@ class OfflineMeko:
         self.calls.append(tool)
         a = {k: v for k, v in a.items() if v is not None}
         # Every tool used here except these takes a conversation id.
-        if tool not in ("conversation_create", "datapack_search", "memory_search") and not a.get("conversation_id"):
+        if extra := a.keys() - TAKES[tool]:
+            raise MekoError(tool, "unknown_argument", ", ".join(sorted(extra)))
+        if (tool not in ("conversation_create", "conversation_list", "datapack_search", "datapack_create")
+                and not a.get("conversation_id")):
             raise MekoError(tool, "conversation_id_required")
         return getattr(self, "_" + tool)(tool, a)
 
@@ -169,7 +189,20 @@ class OfflineMeko:
         chat = self._pack(tool, a)["chats"].get(a["conversation_id"])
         if not chat:
             raise MekoError(tool, "not_found", "Conversation not found")
-        return chat if a.get("include_messages") else {k: v for k, v in chat.items() if k != "messages"}
+        if chat["agent_id"] != a.get("agent_id", "meko_agent"):
+            raise MekoError(tool, "agent_id_mismatch")
+        start = int(a.get("offset", 0))
+        turns = {"messages": chat["messages"][start:start + int(a.get("limit", 100))]} if a.get("include_messages") else {}
+        return {**self._about(chat), **turns}
+
+    def _conversation_list(self, tool: str, a: dict) -> dict:
+        chats, start = list(self._pack(tool, a)["chats"].values()), int(a.get("offset", 0))
+        end = start + min(int(a.get("limit", 20)), 200)
+        return {"conversations": [self._about(c) for c in chats[start:end]], "has_more": end < len(chats)}
+
+    @staticmethod
+    def _about(chat: dict) -> dict:
+        return {k: v for k, v in chat.items() if k != "messages"} | {"message_count": len(chat["messages"])}
 
     def _memory_add(self, tool: str, a: dict) -> dict:
         row = {"id": str(uuid.uuid4()), "memory": a["text"], "metadata": json.loads(a.get("metadata", "{}")),
@@ -179,23 +212,28 @@ class OfflineMeko:
         return {"results": [{"id": row["id"], "memory": row["memory"], "event": "ADD", "actor_id": None,
                              "role": "user"}]}
 
-    def _memory_search(self, tool: str, a: dict) -> dict:
+    def _context_search(self, tool: str, a: dict) -> dict:
+        """As in Meko, a promoted memory is found in the knowledge base and no longer among the memories."""
         def words(text: str) -> set[str]:
             return set(re.findall(r"[a-z0-9]{2,}", text.lower()))
-        query = words(a["query"])
-        scored = [(len(query & words(m["memory"])) / max(len(query), 1), m) for m in self._pack(tool, a)["memories"]]
-        scored = sorted((s for s in scored if s[0] >= 0.2), key=lambda s: -s[0])
-        return {"results": [{**m, "score": round(s, 3)} for s, m in scored[:int(a.get("limit", 10))]]}
+        query, pack = words(a["query"]), self._pack(tool, a)
+
+        def best(rows: list[dict]) -> list[dict]:
+            scored = [(len(query & words(m["memory"])) / max(len(query), 1), m) for m in rows]
+            scored = sorted((s for s in scored if s[0] >= 0.2), key=lambda s: -s[0])
+            return [m for _, m in scored[:int(a.get("limit", 10))]]
+        return {"results": {"memory": best(pack["memories"]), "conversation": None, "knowledge_base": [
+            {"chunk_text": m["memory"], "metadata_filters": {"source": "memory", "memory_id": m["id"]}}
+            for m in best(pack["promoted"])]}}
 
     def _memory_get_all(self, tool: str, a: dict) -> dict:
         promoted = a.get("promoted", False)
         rows = self._pack(tool, a)["promoted" if promoted else "memories"][::-1]
-        size, page = int(a.get("page_size", 20)), int(a.get("page", 1))
-        # As in Meko, listed memories come back without their metadata.
+        # As in Meko: only the 20 newest, with no way to ask for the rest, and without their metadata.
         items = [{"id": m["id"], "data": m["memory"], "agent_id": m["agent_id"], "created_at": m["created_at"]}
-                 for m in rows[(page - 1) * size:page * size]]
-        return {"promoted_memories" if promoted else "memories": items, "total": len(rows), "page": page,
-                "page_size": size, "total_pages": max(1, -(-len(rows) // size))}
+                 for m in rows[:20]]
+        return {"promoted_memories" if promoted else "memories": items, "total": len(rows), "page": 1,
+                "page_size": 20, "total_pages": max(1, -(-len(rows) // 20))}
 
     def _memory_promote(self, tool: str, a: dict) -> dict:
         pack, done, lost = self._pack(tool, a), [], []

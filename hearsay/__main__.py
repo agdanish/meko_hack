@@ -76,7 +76,7 @@ def main() -> int:
         return 1
     finally:
         if meko:
-            print(f"Meko calls: {len(meko.calls)}, of which searches: {meko.calls.count('memory_search')}, "
+            print(f"Meko calls: {len(meko.calls)}, of which searches: {meko.calls.count('context_search')}, "
                   f"saved turns: {meko.calls.count('conversation_add_message')}")
     return 0
 

@@ -2,9 +2,12 @@
 
 Everything the project knows lives in Meko. This process only remembers what it has just
 written, because hosted Meko can take a few seconds to show a new memory.
-Each record is one memory: a readable sentence, then the same facts as signed JSON.
-The signature matters because Meko also writes memories by itself (it extracts them
-from saved conversations), and those must not count as claims or rulings.
+Each record is a readable sentence, then the same facts as signed JSON. It is kept twice:
+as a memory, which is what agents search and share, and as a turn in the patient's own
+conversation, which is what the certainty rule reads. Meko lists only the 20 newest memories,
+but it can page through a conversation and says how many turns there are, so a missing part of
+a record is noticed. The signature matters because Meko also writes memories by itself (it
+extracts them from saved conversations), and those must not count as claims or rulings.
 """
 from __future__ import annotations
 
@@ -24,6 +27,9 @@ from .rules import CONFIRMED, FORMS, POSSIBLE, PROBABLE, RANK, RULED_OUT, UNKNOW
 RECORD = re.compile(r"^(?P<said>.*) \[hearsay (?P<data>\{.*\}) (?P<sig>[0-9a-f]{32})\]$", re.S)
 WORDS = {RULED_OUT: "ruled out", UNKNOWN: "not established", POSSIBLE: "possible", PROBABLE: "probable",
          CONFIRMED: "confirmed"}
+
+KEEPER = "hearsay"      # the agent id that owns each patient's conversation. Only the owner may read one.
+PAGE = 100
 
 
 class IncompleteRecord(RuntimeError):
@@ -48,7 +54,6 @@ class Record:
     evidence: dict[str, Evidence]
     claims: list[dict]
     rulings: list[dict]
-    lessons: list[dict] = field(default_factory=list)      # about all patients, not this one
     hashes: dict[str, str] = field(default_factory=dict)    # evidence id to the document's full hash
 
     @property
@@ -142,15 +147,21 @@ class Gateway:
         if key not in self.record(doc.patient, doc.topic, agent).evidence:
             self._write(agent, f"{doc.patient}: {doc.title} by {doc.author}, {doc.date}, is on file as {key}.", {
                 "type": "evidence", "id": key, "patient": doc.patient, "topic": doc.topic, "kind": doc.kind,
-                "date": doc.date, "title": doc.title, "form": doc.form, "hash": kept["content_hash"]})
+                "date": doc.date, "title": doc.title, "form": doc.form, "hash": kept["content_hash"]},
+                f"File {doc.title}", "Original documents are kept so that a claim can be checked against them.")
         return key
 
     def recall(self, agent: str, patient: str, question: str, limit: int = 10) -> dict:
-        """What shared memory says, limited to signed records about this patient and shared lessons."""
+        """What Meko says: collective memory first, then what other agents noted.
+
+        Limited to signed records about this patient, and shared lessons. A shared memory leaves
+        Meko's memory search and joins its knowledge base, so this searches both.
+        """
         self._agent(agent)
-        found = self._meko.call("memory_search", query=f"{patient} {question}", limit=limit, agent_id=agent,
+        found = self._meko.call("context_search", query=f"{patient} {question}", limit=limit, agent_id=agent,
                                 conversation_id=self._chat(agent, patient), datapack_id=self._pack)["results"]
-        records = [r for m in found if (r := self._read(m["memory"]))]
+        found = [m["chunk_text"] for m in found["knowledge_base"] or []] + [m["memory"] for m in found["memory"] or []]
+        records = [r for text in found if (r := self._read(text))]
         mine = [r for r in records if r["patient"] in (patient, "")]
         seen = self._seen.setdefault((agent, patient), [])
         seen += [r["id"] for r in mine if r["id"] not in seen]
@@ -163,6 +174,7 @@ class Gateway:
         cited = [record.evidence[c] for c in dict.fromkeys(cites) if c in record.evidence]
         verdict = rules.judge(status, topic, cited, list(record.evidence.values()), record.ruling)
         # Documents that repeat others, and state it more firmly than the evidence allows.
+        lessons = self.lessons(topic)
         overstated = [e.form for e in cited if e.form and not e.strength.refutes and e.strength.supports == UNKNOWN
                       ] if status in (PROBABLE, CONFIRMED) and RANK[status] > RANK.get(verdict.status, 0) else []
         claim = {"type": "claim", "id": f"C-{len(record.claims) + 1}-{agent}", "patient": patient, "topic": topic,
@@ -170,23 +182,22 @@ class Gateway:
                  "unknown_cites": [c for c in cites if c not in record.evidence],
                  "had_read": list(self._seen.get((agent, patient), [])), "date": date,
                  "overstated_by": sorted(set(overstated)),
-                 "caution": " ".join(r["said_as"] for r in record.lessons if r["form"] in {e.form for e in cited}),
+                 "caution": " ".join(r["said_as"] for r in lessons if r["form"] in {e.form for e in cited}),
                  "after_ruling": record.rulings[-1]["seq"] if record.rulings else 0}
         # Another agent's claim may already support more than this one does.
         now = Record(record.evidence, [*record.claims, claim], record.rulings).status
         self._write(agent, f"{patient}: {agent} said {topic} is {WORDS[status]}. "
-                           f"The record says {WORDS[now]}. {verdict.reason}", claim)
-        claim["logged"] = self._log(agent, patient, f"Is {topic} {WORDS[status]}?",
-                                    f"{verdict.outcome}: {WORDS[now]}", verdict.reason,
-                                    [f"Cited {', '.join(claim['cites']) or 'nothing'}",
-                                     f"Had already read {', '.join(claim['had_read']) or 'nothing'}"])
-        claim["learned"] = self._learn(agent, topic, claim["overstated_by"], record.lessons) if overstated else []
+                           f"The record says {WORDS[now]}. {verdict.reason}", claim,
+                    f"Is {topic} {WORDS[status]}?", verdict.reason,
+                    [f"Cited {', '.join(claim['cites']) or 'nothing'}",
+                     f"Had already read {', '.join(claim['had_read']) or 'nothing'}"])
+        claim["learned"] = self._learn(agent, topic, claim["overstated_by"], lessons) if overstated else []
         return claim
 
     def caution(self, agent: str, patient: str, topic: str, form: str) -> str:
         """What earlier patients' notes taught us about this sort of document, or nothing."""
-        lessons = self.record(patient, topic, agent).lessons if form else []
-        return " ".join(r["said_as"] for r in lessons if r["form"] == form)
+        self._agent(agent)
+        return " ".join(r["said_as"] for r in self.lessons(topic) if r["form"] == form) if form else ""
 
     def check_order(self, agent: str, patient: str, topic: str, order: str, emergency: bool = False) -> dict:
         """Does the record support an order that relies on this diagnosis, or on its absence?
@@ -228,7 +239,7 @@ class Gateway:
             outcome, reason = "supported", f"{known}. The prescriber signs as usual."
         else:
             outcome, reason = "ask_first", f"{known}. Check with the prescriber before giving {order}."
-        logged = self._log(agent, patient, f"Order: {order}, for {topic}", outcome, reason, [])
+        logged = self._log(agent, patient, f"Order: {order}, for {topic}", outcome, reason)
         return {"outcome": outcome, "status": status, "reason": reason, "logged": logged}
 
     # ---- what only a clinician may do ---------------------------------------
@@ -252,25 +263,23 @@ class Gateway:
         considered = sorted(record.evidence if read is None else record.evidence.keys() & set(read))
         ruling = {"type": "ruling", "id": f"R-{seq}-{topic}", "seq": seq, "patient": patient, "topic": topic,
                   "status": status, "clinician": clinician, "date": date, "considered": considered}
-        key = self._write(clinician, f"{patient}: {clinician} marked {topic} {WORDS[status]} on {date}, having "
-                                     f"considered {', '.join(ruling['considered']) or 'no documents'}.", ruling)
-        self._promote(clinician, patient, key)
+        self._write(clinician, f"{patient}: {clinician} marked {topic} {WORDS[status]} on {date}, having "
+                               f"considered {', '.join(ruling['considered']) or 'no documents'}.", ruling,
+                    f"Ruling on {topic}", "Only a clinician can confirm this or rule it out.", share=True)
         for wait in (1, 2, 4, 8, 0):        # hosted Meko can take a few seconds to show a new memory
-            shared = map(self._read, self._pages(self._chat(clinician, patient), clinician, shared=True))
+            shared = map(self._read, self._newest_shared(clinician, patient))
             if any(r and r["id"] == ruling["id"] and r["patient"] == patient for r in shared):
                 break
             self._sleep(wait)
         else:
             raise MekoError("memory_promote", "not_visible", "The ruling was sent but can't be read back yet.")
-        ruling["logged"] = self._log(clinician, patient, f"Ruling on {topic}", WORDS[status],
-                                     f"Considered {', '.join(ruling['considered']) or 'no documents'}", [])
         return ruling
 
     # ---- what people can look up --------------------------------------------
 
     def ward(self, reader: str) -> dict:
         """Every patient and topic, with what waits for a clinician first, and the lessons so far."""
-        rows = self._rows(reader, "")
+        rows = self._everyone()
         waiting, settled = [], []
         for patient, topic in dict.fromkeys((r["patient"], r["topic"]) for r in rows if r["patient"]):
             record = self._build(rows, patient, topic)
@@ -333,16 +342,16 @@ class Gateway:
 
         The lesson names the sort of document and nothing else: no patient, date or wording.
         """
-        learned = []
+        learned, new = [], set(forms) - {r["form"] for r in known}
         try:
-            rows = self._rows(agent, "")
-            for form in set(forms) - {r["form"] for r in known}:
+            rows = self._everyone() if new else []
+            for form in new:
                 if len({r["patient"] for r in rows if form in r.get("overstated_by", []) and r["topic"] == topic}) < 2:
                     continue
-                key = self._write(agent, f"{FORMS[form].capitalize()} have stated {topic} more firmly than the evidence "
-                                         "allowed, for more than one patient. Check the original note.",
-                                  {"type": "lesson", "id": f"L-{form}-{topic}", "patient": "", "topic": topic, "form": form})
-                self._promote(agent, "", key)
+                self._write(agent, f"{FORMS[form].capitalize()} have stated {topic} more firmly than the evidence "
+                                   "allowed, for more than one patient. Check the original note.",
+                            {"type": "lesson", "id": f"L-{form}-{topic}", "patient": "", "topic": topic, "form": form},
+                            "What have earlier patients taught us?", "Two patients' notes did this.", share=True)
                 learned.append(form)
         except (MekoError, IncompleteRecord):
             pass            # The claim itself is saved. The next overstated note tries again.
@@ -357,42 +366,62 @@ class Gateway:
     # ---- reading and writing Meko -------------------------------------------
 
     def record(self, patient: str, topic: str, reader: str) -> Record:
-        return self._build(self._rows(reader, patient), patient, topic)
+        return self._build(self._rows(patient), patient, topic)
 
-    def _rows(self, reader: str, patient: str) -> list[dict]:
-        chat = self._chat(reader, patient)
-        texts = self._pages(chat, reader, shared=False) + self._pages(chat, reader, shared=True)
+    def lessons(self, topic: str) -> list[dict]:
+        """What earlier patients taught every agent. Kept in a conversation about no patient."""
+        return [r for r in self._rows("") if r["type"] == "lesson" and r["topic"] == topic]
+
+    def _rows(self, patient: str) -> list[dict]:
+        """One patient's whole record."""
+        return self._signed(self._turns(self._chat(KEEPER, patient)))
+
+    def _everyone(self) -> list[dict]:
+        chats = {chat: None for (agent, _), chat in self._chats.items() if agent == KEEPER}
+        offset, more = 0, True
+        while more:
+            got = self._meko.call("conversation_list", agent_id=KEEPER, limit=200, offset=offset, datapack_id=self._pack)
+            chats |= {c["id"]: None for c in got["conversations"] if c["agent_id"] == KEEPER}
+            offset += len(got["conversations"])
+            more = got["has_more"]
+            if more and not got["conversations"]:
+                raise IncompleteRecord("Meko stopped before the end of its list of conversations")
+        return self._signed([text for chat in chats for text in self._turns(chat)])
+
+    def _signed(self, texts: list[str]) -> list[dict]:
         return [r for text in dict.fromkeys(texts + self._written) if (r := self._read(text))]
 
     @staticmethod
     def _build(rows: list[dict], patient: str, topic: str) -> Record:
-        lessons = [r for r in rows if r["type"] == "lesson" and r["topic"] == topic]
         rows = [r for r in rows if r["patient"] == patient and r["topic"] == topic]
         found = [r for r in rows if r["type"] == "evidence"]
         evidence = {r["id"]: Evidence(r["id"], patient, topic, r["kind"], r["date"], r["title"], r.get("form", ""))
                     for r in found}
         return Record(evidence, [r for r in rows if r["type"] == "claim"],
-                      sorted((r for r in rows if r["type"] == "ruling"), key=lambda r: r["seq"]), lessons,
+                      sorted((r for r in rows if r["type"] == "ruling"), key=lambda r: r["seq"]),
                       {r["id"]: r["hash"] for r in found})
 
-    def _pages(self, chat: str, reader: str, shared: bool) -> list[str]:
-        """Every memory in the datapack, oldest first, or an error. Never a quiet part of it."""
+    def _turns(self, chat: str) -> list[str]:
+        """Every record in a conversation, oldest first, or an error. Never a quiet part of it."""
         found: dict[str, str] = {}
-        page = 1
         while True:
-            got = self._meko.call("memory_get_all", conversation_id=chat, agent_id=reader, promoted=shared,
-                                  datapack_id=self._pack, page=page, page_size=100)
-            for m in got.get("promoted_memories" if shared else "memories", []):
-                found.setdefault(m["id"], m["data"])
-            # A Meko without paging answers page 1 again and again.
-            if page >= got.get("total_pages", 1) or got.get("page", page) != page:
-                break
-            page += 1
-        if len(found) < got.get("total", 0):
-            raise IncompleteRecord(f"Meko listed {len(found)} of {got['total']} memories")
-        return list(found.values())[::-1]
+            got = self._settled("conversation_get", conversation_id=chat, agent_id=KEEPER, include_messages=True,
+                                limit=PAGE, offset=len(found), datapack_id=self._pack)
+            before, total = len(found), got.get("message_count")
+            found |= {m["message_id"]: m["output"] for m in got.get("messages") or []}
+            if total is not None and len(found) >= total:
+                return list(found.values())
+            if len(found) == before:
+                raise IncompleteRecord(f"Meko returned {len(found)} of {total or 'an unknown number of'} records")
 
-    def _write(self, agent: str, said: str, record: dict) -> str:
+    def _newest_shared(self, reader: str, patient: str) -> list[str]:
+        got = self._meko.call("memory_get_all", conversation_id=self._chat(reader, patient), agent_id=reader,
+                              promoted=True, datapack_id=self._pack)
+        return [m["data"] for m in got["promoted_memories"]]
+
+    def _write(self, agent: str, said: str, record: dict, asked: str, why: str, plan: list[str] = (),
+               share: bool = False) -> None:
+        """Save a record as a memory, then in the patient's conversation. It counts once both are done."""
         data = json.dumps(record, separators=(",", ":"), sort_keys=True)
         text = f"{said} [hearsay {data} {self._sign(said, data)}]"
         reply = self._meko.call("memory_add", text=text, agent_id=agent,
@@ -401,8 +430,12 @@ class Gateway:
                                 datapack_id=self._pack)
         if not reply.get("results"):
             raise MekoError("memory_add", "nothing_saved")
+        if share:
+            self._promote(agent, record["patient"], reply["results"][0]["id"])
+        self._settled("conversation_add_message", conversation_id=self._chat(KEEPER, record["patient"]),
+                      input=f"{agent}: {asked}", output=text, reasoning=why, plan=list(plan), agent_id=KEEPER,
+                      datapack_id=self._pack)
         self._written.append(text)
-        return reply["results"][0]["id"]
 
     def _read(self, text: str) -> dict | None:
         match = RECORD.match(text)
@@ -413,18 +446,24 @@ class Gateway:
     def _sign(self, said: str, data: str) -> str:
         return hmac.new(self._key, f"{said}\n{data}".encode(), hashlib.sha256).hexdigest()[:32]
 
-    def _log(self, agent: str, patient: str, asked: str, answered: str, why: str, plan: list[str]) -> bool:
-        """Save the turn so it shows in Meko's decision traces. False means it wasn't saved."""
-        for wait in (2, 4, 0):
+    def _log(self, agent: str, patient: str, asked: str, answered: str, why: str) -> bool:
+        """Save an order check so it shows in Meko's decision traces. False means it wasn't saved."""
+        try:
+            self._settled("conversation_add_message", conversation_id=self._chat(agent, patient), input=asked,
+                          output=answered, reasoning=why, agent_id=agent, datapack_id=self._pack)
+            return True
+        except MekoError:
+            return False
+
+    def _settled(self, tool: str, **arguments) -> dict:
+        """Hosted Meko can take a moment to see a new conversation, so "not found" is asked again."""
+        for wait in (2, 4, None):
             try:
-                self._meko.call("conversation_add_message", conversation_id=self._chat(agent, patient), input=asked,
-                                output=answered, reasoning=why, plan=plan, agent_id=agent, datapack_id=self._pack)
-                return True
+                return self._meko.call(tool, **arguments)
             except MekoError as problem:
-                if problem.code != "not_found":     # hosted Meko can take a moment to see a new conversation
-                    return False
+                if problem.code != "not_found" or wait is None:
+                    raise
                 self._sleep(wait)
-        return False
 
     def _chat(self, agent: str, patient: str) -> str:
         if (agent, patient) not in self._chats:

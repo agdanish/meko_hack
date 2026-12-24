@@ -44,6 +44,12 @@ def test_the_ruling_is_in_shared_memory(meko):
     assert len(pack["promoted"]) == 1 and "marked epilepsy ruled out" in pack["promoted"][0]["memory"]
 
 
+def test_an_agent_recalls_the_shared_ruling(meko):
+    rule_out(gate(meko))
+    notes = gate(meko).recall("discharge", "P1", "epilepsy")["notes"]
+    assert "marked epilepsy ruled out" in notes[0]
+
+
 def test_the_same_document_sent_again_is_not_new_evidence(meko):
     g = gate(meko)
     witness, _ = rule_out(g)
@@ -118,10 +124,11 @@ def test_patients_do_not_mix(meko):
 
 
 def test_a_partial_answer_from_meko_is_never_trusted(meko):
-    class OnePageOnly(OfflineMeko):
-        def _memory_get_all(self, tool, a):
-            return super()._memory_get_all(tool, {**a, "page": 1, "page_size": 2})
-    g = gate(OnePageOnly())
+    class Forgetful(OfflineMeko):
+        def _conversation_get(self, tool, a):
+            got = super()._conversation_get(tool, a)
+            return {**got, "messages": got["messages"][:2] if not a["offset"] else []}
+    g = gate(Forgetful())
     g.file("er", doc("impression", "one"))
     g.file("er", doc("impression", "two"))
     with pytest.raises(IncompleteRecord):
@@ -136,6 +143,31 @@ def test_long_records_are_read_page_by_page(meko):
     for i in range(120):
         g.file("er", doc("impression", f"note {i}"))
     assert len(gate(meko).record("P1", "epilepsy", "x").evidence) == 120
+
+
+def test_the_stand_in_is_as_strict_as_meko(meko):
+    pack = meko.call("datapack_create", name="pack")["datapack_id"]
+    for i in range(25):
+        meko.call("memory_add", text=str(i), conversation_id="c", datapack_id=pack)
+    got = meko.call("memory_get_all", conversation_id="c", datapack_id=pack)
+    assert (len(got["memories"]), got["total"]) == (20, 25)
+    with pytest.raises(MekoError, match="unknown_argument page"):
+        meko.call("memory_get_all", conversation_id="c", datapack_id=pack, page=2)
+
+
+def test_a_record_counts_only_once_it_is_in_the_patients_conversation(meko):
+    g = gate(meko)
+    witness, eeg = rule_out(g)
+
+    class Breaks:
+        def call(self, tool, **a):
+            if tool == "conversation_add_message":
+                raise MekoError(tool, "unreachable")
+            return meko.call(tool, **a)
+    g._meko = Breaks()
+    with pytest.raises(MekoError):
+        g.rule(DR, "P1", "epilepsy", "confirmed", "2026-03-01")
+    assert g.record("P1", "epilepsy", "x").status == gate(meko).record("P1", "epilepsy", "x").status == "ruled_out"
 
 
 def test_an_order_waits_while_evidence_against_the_diagnosis_is_unread(meko):
@@ -213,7 +245,7 @@ def test_waits_when_meko_says_slow_down(meko):
 def test_errors_are_raised_not_returned(meko):
     client, _ = hosted(meko, stream=True)
     with pytest.raises(MekoError, match="datapack_access_denied"):
-        client.call("memory_search", query="x", datapack_id="nope")
+        client.call("context_search", query="x", conversation_id="c", datapack_id="nope")
 
 
 @pytest.mark.parametrize("fails", ["no network", "times out", "error page"])

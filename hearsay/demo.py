@@ -34,7 +34,7 @@ class Votes:
     def status(self) -> tuple[str, str]:
         if not self._agents:
             return UNKNOWN, "Nobody has said anything."
-        rows = self._meko.call("memory_get_all", conversation_id=next(iter(self._agents.values())), page_size=100,
+        rows = self._meko.call("memory_get_all", conversation_id=next(iter(self._agents.values())),
                                datapack_id=self._pack)["memories"]
         newest: dict[str, str] = {}
         for m in rows:                                          # newest first

@@ -9,7 +9,7 @@ Hearsay keeps uncertainty honest when several AI agents share one patient record
 
 | Phase | What it delivers | Status |
 |---|---|---|
-| [1. The rule](#phase-1-the-rule) | Certainty rule, Meko gateway, five scripted agents, comparison page | **Built.** Tested offline, not yet on a real Meko account |
+| [1. The rule](#phase-1-the-rule) | Certainty rule, Meko gateway, five scripted agents, comparison page | **Built.** Tested offline and on real open-source Meko, not yet on Meko Cloud |
 | [2. The proof](#phase-2-the-proof) | Live Meko, AI agents, web app, shared lessons, 60-case test | **In progress.** Five of eight parts done. The AI reader is written but hasn't read a real note yet |
 | [3. The reach](#phase-3-the-reach) | Standard medical codes, plug-in for other agents, patient view, second condition, hosted demo | **Built**, except that the demo isn't online yet. No clinician has reviewed the allergy rules |
 
@@ -95,7 +95,7 @@ Three safeguards:
 
 ## Phase 1: the rule
 
-**Status: built.** Tested offline, not yet on a real Meko account.
+**Status: built.** Tested offline and on a real copy of open-source Meko, not yet on Meko Cloud.
 
 - [x] The certainty rule, with evidence strength and reopening
 - [x] A gateway that signs every record and ignores memories it didn't write
@@ -104,7 +104,8 @@ Three safeguards:
 - [x] A drug-order check that asks first, including while evidence against the diagnosis awaits a ruling
 - [x] Five scripted agents and one invented patient
 - [x] A page that compares Hearsay with two alternatives
-- [ ] The same demo on a real Meko account
+- [x] The same demo on real open-source Meko, with the same answers
+- [ ] The same demo on Meko Cloud
 
 ![The comparison page. After epilepsy is ruled out, only the Hearsay column keeps it ruled out and asks the prescriber before the drug order.](docs/comparison.png)
 
@@ -122,7 +123,9 @@ This is one scripted case that shows how the rule behaves. It isn't a measuremen
 
 **Status: in progress.**
 
-- [ ] **Live Meko.** Run the demo on a real account and fix whatever behaves differently there.
+- [ ] **Live Meko.** Works on open-source Meko 1.20261215.0. Running it there found two faults that the offline stand-in had
+  hidden: Meko lists only the 20 newest memories, and a shared memory leaves memory search. Both are fixed, and the
+  stand-in is now as strict as Meko. Still to do: a run on Meko Cloud.
 - [ ] **AI agents.** An AI model (Claude) reads each note in place of the word matcher. It must quote the words it relied
   on, and the rule is still plain code, so a model's mistake has to get past the evidence. Written and tested against
   simulated answers only: it hasn't read a note with the real model yet. The agents' other steps are still scripted.
@@ -294,21 +297,35 @@ cp .env.example .env        # add your Meko API key and a long random signing ke
 .venv/bin/python -m hearsay serve --live        # the web pages on the same records
 ```
 
-One run uses about 7 memory searches and 9 conversation turns, and prints the exact count. The free plan's allowance
-doesn't renew, so use the offline demo for everyday work. To use a Meko you run yourself, set `MEKO_URL`.
+One run uses about 7 searches and 15 conversation turns, and prints the exact count. Meko Cloud's free allowance doesn't
+renew, so use the offline demo or your own Meko for everyday work.
 
-**Not tried yet:** live mode is tested against a simulated MCP server, not a real Meko account.
+**Your own Meko** is free and needs no account. [Meko's installer](https://github.com/yugabyte/meko) works on Linux and
+Apple Silicon Macs:
+
+```sh
+curl -fsSL https://mekodata.ai/install.sh | sh
+meko token                  # use this as MEKO_API_KEY in .env, and set MEKO_URL=http://127.0.0.1:7777/mcp
+```
+
+To check Hearsay against it, on its own test datapacks:
+
+```sh
+MEKO_TEST_URL=http://127.0.0.1:7777/mcp MEKO_TEST_KEY="$(meko token)" .venv/bin/python -m pytest tests/test_real_meko.py
+```
 
 ## How it uses Meko
 
 | Meko feature | What Hearsay keeps there | Phase |
 |---|---|---|
 | Artifacts | Each original document. Its content hash gives its evidence id, and is checked again when a person reads it. | 1, 2 |
-| Memories | Every claim, with its evidence and what the agent had already read | 1 |
+| Conversations | One for each patient: every document, claim and ruling in order, each with its reasoning. This is what the certainty rule reads, because Meko can return a conversation whole and says how long it is. It also shows up as decision traces. | 1 |
+| Memories | The same claims, for other agents to find by searching | 1 |
 | Collective memory (`memory_promote`) | Clinicians' rulings, so that every agent sees them | 1 |
-| Memory search | What each agent recalls before it acts | 1 |
-| Conversations | Each decision and its reason, for Meko's decision traces | 1 |
+| Context search | What each agent recalls before it acts: rulings and lessons from collective memory, and other agents' claims | 1 |
 | Collective memory | Lessons about where certainty gets lost, without patient details | 2 |
+
+![One patient's conversation in Meko's own web page: each document and claim in order, with a decision trace.](docs/meko.png)
 
 Hearsay has no database of its own. A gateway started months later knows about a ruling only because Meko does. The
 "No shared memory" column shows what happens without that.
@@ -348,6 +365,7 @@ Python, FastAPI, Meko over MCP, and plain HTML, CSS and JavaScript.
   until you reload.
 - Only an exact copy is recognised. The same text with a new date, title or author counts as new evidence, so it can ask a
   clinician to look again. It can't undo "confirmed" or "ruled out", but it can strengthen a claim still marked "possible".
+- One demo run makes about 100 calls to Meko, so it is slower on Meko Cloud than on your own computer.
 - If Meko is slow rather than down, an order check can take a minute or more, even in an emergency.
 - Clinicians are checked against a list of names. There is no login, so the server only answers this computer.
 - Two rulings made at the same moment could get the same number.

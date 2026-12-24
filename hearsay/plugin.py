@@ -49,7 +49,7 @@ def make_plugin(desk: Desk) -> MCPServer:
         notes, record = g.recall(agent, patient, topic)["notes"], g.record(patient, topic, agent)
         return {"status": record.status, "waiting_for_a_clinician": bool(record.waiting), "notes": notes,
                 "evidence": [g._describe(e) for e in record.evidence.values()],
-                "lessons": [r["said_as"] for r in record.lessons]}
+                "lessons": [r["said_as"] for r in g.lessons(topic)]}
 
     @tool
     def file_document(agent: str, patient: str, topic: Topic, kind: str, title: str, author: str, text: str,
